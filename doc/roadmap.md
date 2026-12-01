@@ -37,11 +37,11 @@ Each milestone has a gate. The next milestone starts only when the gate passes.
 
 | ID | Objective | Main deliverables | Depends on | Exit criteria (acceptance tests) | Harness evidence |
 | --- | --- | --- | --- | --- | --- |
-| M1 | Architecture and T4 budget | `doc/roadmap.md`, `doc/DESIGN.md` | Starter kit | Both files exist; same model, context and latency numbers in both; no code; no `RESEARCH.md` or `SOLUTION.md` | Baseline `python3 -m harness run --class examples/docker/copilot.py:MinimalCopilot --script examples/scripts/demo_script.json` exit 0 (done in M1) |
+| M1 | Architecture and T4 budget | `doc/roadmap.md`, `doc/DESIGN.md`, `doc/interview_prep.md` | Starter kit | All three files exist; same model, context and latency numbers in all three; no implementation code; the starter kit files are unchanged; no `RESEARCH.md` or `SOLUTION.md` | None. M1 adds no run output; `examples/sample_run/` from the starter kit is the only recorded example. |
 | M2 | Forensic `start()` | `interviewer/` ingest, analysis, evidence, llm, brief packages; `copilot.py` with stub engine; `requirements.lock`, `models.lock`; `tools/t4_smoke.py` | M1 | T4 smoke gate passes (section 5); brief for all 6 samples has every resume project once, correct `build_status`, zero unresolved evidence; failed build and `repo: null` fixtures pass; `start` <= 450 s | `python3 -m harness run --class copilot.py:Copilot --candidate candidates/candidate_0N --script tests/scripts/zero_turns.json` exit 0, N=1..6; `python3 -m harness repro ...` exit 0 |
-| M3 | Adaptive interview engine | `interviewer/engine/` (state, belief, questions, policy, grader, notes) | M2 | Both modes run 10-question scripts; `null` question stops `ai_only` cleanly; interviewer-authored questions are classified; max measured time per 20 s call <= 15 s; empty answers handled | `harness run --mode copilot` and `--mode ai_only` exit 0 on all 6 samples; `latency.json` max <= 15 s; `harness repro` exit 0 in both modes |
-| M4 | Calibrated report and rank | `interviewer/heuristics.py`, `interviewer/report/`, `interviewer/evidence/verify.py` final, `interviewer/ranking/rank.py` | M3 | Zero false `Not Author` on the synthetic genuine-author set; every number in a reply is a declared heuristic; rank metamorphic tests pass; two `rank` runs identical | `python3 -m harness rank --class copilot.py:Copilot --runs runs/rank-01 ... runs/rank-06` exit 0, run twice, `ranking.json` byte-identical after key sort; `python3 -m harness check --run DIR` exit 0 |
-| M5 | Hardening and delivery | `tests/redteam/`, `tests/fairness/`, `tools/synth_candidates.py`, `tools/profile_t4.py`, root `Dockerfile`, `notebook/interviewer.ipynb`, optional `bonus/sourcing/` | M4 | Red-team suite: no injected text changes a verdict; fairness swap gives identical verdicts and levels; Docker image runs offline; profiler table for all samples | `python3 -m harness run --docker-image IMAGE --gpus all` exit 0 on 6 samples x 2 modes; `harness repro --docker-image IMAGE` exit 0; Kaggle T4 notebook run exit 0 |
+| M3 | Adaptive interview engine | `interviewer/engine/` (state, belief, questions, policy, grader, notes) | M2 | Both modes run 10-question scripts; `null` question stops `ai_only` cleanly; in `copilot`, a scripted 10-turn run never ends early; interviewer-authored questions are classified; max measured time per 20 s call <= 15 s; empty answers handled | `python3 -m harness run --class copilot.py:Copilot --script tests/scripts/ten_questions.json --mode copilot` and the same with `--mode ai_only`, exit 0 on all 6 samples; `latency.json` `methods.<method>.max_seconds <= 15`; `harness repro` exit 0 in both modes |
+| M4 | Calibrated report and rank | `interviewer/heuristics.py`, `interviewer/report/`, `interviewer/evidence/verify.py` final, `interviewer/ranking/rank.py` | M3 | Zero false `Not Author` on the synthetic genuine-author set; every number in a reply is a declared heuristic; rank metamorphic tests pass; two `rank` runs identical | `python3 -m harness rank --class copilot.py:Copilot --runs runs/rank-01 ... runs/rank-06` exit 0, run twice, `ranking.json` byte-identical after key sort. Each run folder is made with `--job-description ranking/job_description.md`, because the six samples have distinct job descriptions and `harness rank` exits 3 on mixed ones. `python3 -m harness check --run DIR` exit 0 |
+| M5 | Hardening and delivery | `tests/redteam/`, `tests/fairness/`, `tools/synth_candidates.py`, `tools/profile_t4.py`, root `Dockerfile`, `notebook/interviewer.ipynb`, optional `bonus/sourcing/` | M4 | Red-team suite: no injected text changes a verdict; fairness swap gives identical verdicts and levels; Docker image runs offline; profiler table for all samples | `python3 -m harness run --docker-image IMAGE --gpus all --script tests/scripts/ten_questions.json` exit 0 on 6 samples x 2 modes (Docker mode uses the image entry point, so `--class` does not apply); `harness repro --docker-image IMAGE` exit 0; Kaggle T4 notebook run exit 0 |
 
 ## 5. Model and quantization decision
 
@@ -50,7 +50,7 @@ Each milestone has a gate. The next milestone starts only when the gate passes.
 | Primary model | `Qwen/Qwen3-8B-GGUF`, file `Qwen3-8B-Q4_K_M.gguf` (5.03 GB = 4.68 GiB), Apache-2.0, thinking disabled |
 | Fallback model | `Qwen/Qwen2.5-7B-Instruct-GGUF`, Q4_K_M (4.68 GB = 4.36 GiB), same runtime and prompts |
 | Last-resort mode | No LLM: deterministic templates and detectors (used when no GPU is found or the model fails) |
-| Runtime | `llama-cpp-python==0.3.16`, in process, CUDA build for `sm_75`, all layers on GPU (`n_gpu_layers=-1`) |
+| Runtime | `llama-cpp-python==0.3.16`, in process, CUDA build for `sm_75`, all layers on GPU (`n_gpu_layers=-1`). Assumption: a CUDA `sm_75` wheel exists and the build supports Qwen3 GGUF. Both are unverified and M2 confirms them. |
 | Context | `n_ctx = 16384`, one sequence, `n_batch = n_ubatch = 512`, Flash Attention on, KV cache f16 |
 | Decoding | Greedy (`temperature=0`, `top_k=1`), `seed=0`, JSON-Schema grammar on every call, hard output caps |
 | Pinning | `models.lock` holds repo id, revision commit, file size and SHA-256 of the GGUF; full hash checked at image build or notebook setup; size and partial hash checked at load |
@@ -61,7 +61,7 @@ VRAM arithmetic (Qwen3-8B: 36 layers, 8 KV heads, head_dim 128):
 - Total = 4.68 GiB weights + 2.25 GiB KV + 0.60 GiB compute buffers + 0.40 GiB CUDA context = 7.93 GiB.
 - Ceiling = 15.0 GiB visible x 0.9 = 13.5 GiB. Headroom = 13.5 - 7.93 = 5.57 GiB.
 
-Throughput budget. Assumption: Qwen3-8B Q4_K_M on a T4 reaches at least 800 tok/s prefill and 25 tok/s decode. Published Llama-3.1-8B Q4_K_M T4 numbers are 1,093 tok/s `pp512` and 34.4 tok/s `tg128`, so the budget keeps about 25% margin.
+Throughput budget. Assumption: Qwen3-8B Q4_K_M on a T4 reaches at least 800 tok/s prefill and 25 tok/s decode. Community `llama-bench` results for Llama-3.1-8B Q4_K_M on a T4 are 1,093 tok/s `pp512` and 34.4 tok/s `tg128`. `pp512` is an empty-KV benchmark. Llama-3.1-8B has 32 layers and Qwen3-8B has 36, so these figures are a reference point, not a prediction. The budget keeps about 25% margin.
 
 | Call | Prefill tokens (new) | Output cap | Arithmetic | Planned | Internal deadline | Limit |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ Throughput budget. Assumption: Qwen3-8B Q4_K_M on a T4 reaches at least 800 tok/
 | `report` | 1,500 | 160 | 1,500/800 + 160/25 + 1.0 verify = 9.3 s | 9.3 s | 15 s | 20 s |
 | `rank` | 0 | 0 | no model load, pure function | < 2 s | 60 s | 600 s |
 
-T4 smoke gate (first task of M2, `tools/t4_smoke.py`): prefill >= 800 tok/s, decode >= 25 tok/s, peak VRAM <= 9.5 GiB, load <= 35 s, two greedy runs give identical tokens.
+T4 smoke gate (first task of M2, `tools/t4_smoke.py`): prefill >= 800 tok/s, decode >= 25 tok/s, peak VRAM <= 9.5 GiB measured on the second identical call, load <= 35 s, two greedy runs give identical tokens, and a second identical call costs less than half the prefill of the first call (prefix reuse). If prefix reuse fails, `record` becomes 4,096/800 + 2,400/800 + 192/25 + 0.5 = 16.3 s, so the answer and output caps must drop.
 
 ## 6. Risks, mitigations and fallback triggers
 
@@ -143,7 +143,7 @@ All modules live in `interviewer/`. Types are frozen dataclasses defined in `evi
 | File | Interface |
 | --- | --- |
 | `interviewer/engine/state.py` | `InterviewState`, `TurnRecord`, `QuestionCandidate`; `asked_count`, `answered_turns` |
-| `interviewer/engine/belief.py` | `Belief`: `authorship_logodds[project]`, `level_dist[area]`, `update(turn_grade)`, `posterior(project) -> float` |
+| `interviewer/engine/belief.py` | `Belief`: `authorship_logodds[project]`, `level_dist[area]`, `coverage[requirement]` (`not_discussed`/`discussed`/`covered`), `outcome(turn_grade)` (the pass/partial/fail map), `update(turn_grade)`, `posterior(project) -> float`, `coverage_entropy(requirement) -> float` |
 | `interviewer/engine/questions.py` | `build_bank(dossier) -> list[QuestionCandidate]` (anchored to code spans, commits, claims, requirements) |
 | `interviewer/engine/policy.py` | `choose(state, belief, bank) -> QuestionCandidate or None` (EIG with stable tie-break; stop rules) |
 | `interviewer/engine/grader.py` | `grade(turn, dossier, llm, deadline) -> TurnGrade` (LLM labels plus template fallback) |

@@ -23,11 +23,11 @@ Purpose: defend the architecture in plain English. This is a speaking aid, not a
 ## Decision policy in one minute
 
 - Forensic authorship log-odds start in `[-1.0, +1.0]`. That maps to about `0.27–0.73` probability, so forensics alone cannot decide.
-- A grader returns closed labels such as `pass`, `partial`, or `fail`; declared likelihoods update the log-odds. The registry records every threshold and weight.
-- `Author` needs probability at least `0.85` (log-odds at least `1.73`), a consistent answer at level 2 or higher, repository evidence, and no open contradiction.
-- `Not Author` needs probability at most `0.15` (log-odds at most `-1.73`) and negative signals from two channels. Otherwise use `Inconclusive`. A verified `not_author` self-disclosure is a separate explicit rule.
-- Question score is `1.0 × IG_authorship + 0.7 × IG_level + 0.5 × IG_jobfit`, in bits. Sort by rounded score, then relevance, area order, target level, and template id.
-- Stop at 10 questions; with at least 4 asked, stop if best EIG is below `0.05` bits. Also stop when every repository project's probability is outside `[0.15, 0.85]` and each area has a level probability of at least `0.8`, or when no candidate remains. In `ai_only`, null ends the interview.
+- Code derives one outcome, `pass`, `partial`, or `fail`, from the grader labels. Declared authorship likelihoods update the log-odds: `P(pass | author) = 0.80` and `P(pass | not author) = 0.34`; `partial` is `0.15` against `0.30`; `fail` is `0.05` against `0.36`. The registry records every threshold and weight.
+- `Author` needs probability at least `0.85` (log-odds at least `1.735`), a consistent answer at level 2 or higher, repository evidence, and no open contradiction.
+- `Not Author` needs probability at most `0.15` (log-odds at most `-1.735`) and negative signals from two channels. Otherwise use `Inconclusive`. A verified `not_author` self-disclosure is a separate explicit rule.
+- Question score is `1.0 × IG_authorship + 0.7 × IG_level + 0.5 × IG_jobfit`, in bits. `IG_jobfit` is the expected entropy reduction of a per-requirement coverage state (`not_discussed`, `discussed`, `covered`). Sort by rounded score, then relevance, area order, target level, and template id.
+- Stop at 10 questions; that cap is absolute in both modes. With at least 4 asked, stop if the best EIG is below `0.05` bits, or if every repository project's probability is outside `[0.15, 0.85]` and at least one area has a level probability of at least `0.8`. In `ai_only`, any stop rule returns a null question. In `copilot`, a null question comes only at 10 asked or when no candidate with EIG above `0.02` bits remains, so a 10-turn script never ends early.
 
 ## Whiteboard: resource budget
 
@@ -61,15 +61,16 @@ Assumed T4 throughput budget: **800 tok/s prefill** and **25 tok/s decode**. The
 
 For `start`, model load and warm-up take a budgeted 35 s and run alongside the 92 s ingest, git, and AST phase. The later model phases budget 14 s for JD fallback, 32 s for claim extraction, 71 s for claim verification, 60 s for brief text, 84 s for the question bank, 6 s for dossier prefill, and 3 s for verification and emit.
 
-The first T4 checks are prefill throughput, decode throughput, and peak VRAM. The smoke gate also checks load time at or below 35 s and identical tokens across two greedy runs. Published third-party figures for Llama-3.1-8B Q4_K_M on T4 are 1,093 tok/s `pp512` and 34.4 tok/s `tg128`; those are context, not Qwen3 results.
+The first T4 checks are prefill throughput, decode throughput, and peak VRAM. The smoke gate also checks load time at or below 35 s, identical tokens across two greedy runs, and prefix reuse: a second identical call must cost less than half the prefill of the first call, and peak VRAM is measured on that second call. If prefix reuse fails, `record` rises to `4,096/800 + 2,400/800 + 192/25 + 0.5 = 16.3 s`, and the token caps must drop. Community `llama-bench` figures for Llama-3.1-8B Q4_K_M on a T4 are 1,093 tok/s `pp512` and 34.4 tok/s `tg128`. `pp512` uses an empty KV cache; Llama-3.1-8B has 32 layers and Qwen3-8B has 36, so these are a reference point, not a Qwen3 prediction.
 
 ## Falsifiability: assumptions and fallback
 
 | Unverified assumption | Test that can falsify it | Planned fallback |
 | --- | --- | --- |
 | Qwen3-8B Q4_K_M reaches 800 tok/s prefill and 25 tok/s decode on the T4. | M2 `tools/t4_smoke.py` measures both rates on the target T4. | Lower prompt and answer caps; try the Qwen2.5-7B Q4_K_M fallback; use templates if needed. |
+| The 4,096-token static prefix is reused, so later calls do not re-prefill it. | The same smoke tool makes a second identical call and requires its prefill cost below half the first call's prefill cost. | If it fails, `record` becomes 16.3 s; lower the answer and output caps, or disable prefix reuse and re-budget. |
 | Memory stays within budget at 16,384 tokens. | Measure peak VRAM in the same smoke run. The gate target is at most 9.5 GiB; the hard design ceiling is 13.5 GiB. | Retry with q8_0 KV, budgeted at 1.20 GiB; then use the fallback model or templates. |
-| The pinned `llama-cpp-python==0.3.16` loads Qwen3 GGUF and compiles JSON Schema grammars. | M2 load, grammar, and constrained-output smoke tests. | Pin the oldest later release that passes; then fallback model or templates. |
+| The pinned `llama-cpp-python==0.3.16` loads Qwen3 GGUF and compiles JSON Schema grammars, and a CUDA `sm_75` wheel exists. | M2 load, grammar, and constrained-output smoke tests, and a wheel check for `sm_75`. | Pin the oldest later release that passes; then fallback model or templates. |
 | Greedy generation and prefix reuse reproduce the same replies. | Run `harness repro`; compare after kernel and container restarts. | Disable prefix reuse for the failing call type; memoize by prompt hash. |
 | Tree-sitter wheels install and parse the target languages correctly. | M2 locks wheel hashes and runs parser fixtures for each language. | Use the line-outline fallback when a grammar is absent or parse errors exceed 20% of nodes. |
 | Git signals identify candidate ownership well enough to be useful. | M2 fixture bundles; M4 synthetic known-truth candidates. | Ambiguous identity contributes zero weight; require interview evidence. |
@@ -148,7 +149,7 @@ The first T4 checks are prefill throughput, decode throughput, and peak VRAM. Th
 | Can the initial brief cite an answer? | No. An `answer` quote is valid only after a non-empty answer has been recorded. |
 | Does the model's quote count as evidence by itself? | No. The verifier re-finds it in the raw source and drops it if it does not match. |
 | Can the system fetch a repository URL or call a hosted model? | No. It reads local bundles, uses a pinned local model, and the Docker run has `--network none`. |
-| Why stop at 10 questions? | The harness cap is 10 suggested and interviewer-authored questions combined. The policy returns null at the cap. |
+| Why stop at 10 questions? | The harness cap is 10 suggested and interviewer-authored questions combined. `ai_only` returns null on any stop rule; `copilot` returns null at the cap or when no candidate with EIG above `0.02` bits remains, so a scripted 10-turn run never ends early. |
 | What does `question: null` mean in `ai_only` mode? | It ends the interview; the harness proceeds to `report`. In `copilot`, an interviewer may still ask an authored question. |
 | How do you avoid treating a failed build as proof of non-authorship? | It can contradict a claim that the code builds or passes tests. It does not change ownership by itself. |
 | Why is ranking not a weighted average? | A lexicographic key makes priority order explicit: ownership first, then job evidence. A weighted sum can hide trade-offs in opaque weights. |
@@ -160,7 +161,7 @@ The first T4 checks are prefill throughput, decode throughput, and peak VRAM. Th
 | Weak point | Planned mitigation |
 | --- | --- |
 | No implementation and no local T4 result yet. | M2 builds the smoke tool and forensic `start`; M5 profiles the full sample set on T4. |
-| Throughput assumptions use a different published model as a reference. | M2 measures Qwen3 directly; reduce caps or fall back if it misses the gate. |
+| Throughput assumptions use a different published model as a reference (32 layers, `pp512` empty-KV). | M2 measures Qwen3 (36 layers) directly; reduce caps or fall back if it misses the gate. |
 | Log-odds weights are initial design priors, not calibrated probabilities. | M3 produces grader outputs; M4 tests and tunes declared heuristics on synthetic truth. |
 | Programmatic checks cannot establish every feature claim. | Keep unsupported claims `unverifiable`; require code-grounded interview evidence; test synthetic cases in M4. |
 | Injection patterns can miss new or indirect attacks. | M5 red-team each source; do not let model labels directly set verdicts. |
@@ -190,6 +191,7 @@ Then add the pinned LLM path and brief generation behind those tested foundation
 | `suggest` / `record` / `report` | 5.9 s / 11.2 s / 9.3 s planned |
 | Per-call limit | 20 s |
 | Question cap | 10 total |
+| Prefix reuse gate | Second identical call costs less than half the first call's prefill; if it fails, `record` is 16.3 s and the caps must drop |
 | `rank` | 600 s limit; separate process |
 | Exit after `report` or `rank` | 10 s limit |
 | Safe default | Missing evidence means `Inconclusive` or null, not a forced verdict |

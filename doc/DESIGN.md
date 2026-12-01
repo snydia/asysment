@@ -26,7 +26,7 @@ rank(job_description, reports)  separate new process, 600 s, then exit within 10
 ```
 
 - Each `asked` is followed by exactly one `record`. `suggest` can be followed directly by `report`.
-- `ai_only`: a `null` question ends the interview. `copilot`: the interviewer can continue with an own question.
+- `ai_only`: any stop rule returns `question: null`, and that ends the interview. `copilot`: `question: null` comes only at `asked_count == 10` or when no question candidate with EIG above 0.02 bits remains, so a scripted 10-turn copilot run never ends early. After a `null`, the interviewer can still ask an own question.
 - No retry contract. An `error` reply or an exception ends the run with exit 2. The system therefore never raises and never returns `error`.
 
 ### 1.2 Evidence licensing
@@ -88,17 +88,17 @@ All records are frozen dataclasses. Lists are sorted by a declared key before th
 
 | Record | Fields | Invariants |
 | --- | --- | --- |
-| `Evidence` | `kind`, `repo?`, `path?`, `start_line?`, `end_line?`, `commit?`, `turn?`, `quote?` | Created only through `EvidenceStore`, which resolves it first; `1 <= start_line <= end_line <= file_lines` |
+| `Evidence` | `kind` (emitted as the key `type` by `to_json()`), `repo?`, `path?`, `start_line?`, `end_line?`, `commit?`, `turn?`, `quote?` | Created only through `EvidenceStore`, which resolves it first; `1 <= start_line <= end_line <= file_lines` |
 | `ClaimRecord` | `project`, `text`, `resume_quote`, `claim_type`, `status`, `evidence`, `check` | `status` in `verified/contradicted/unverifiable`; `verified` and `contradicted` need repository evidence and a passed programmatic `check` |
 | `ProjectRecord` | `name`, `repo or None`, `resume_order`, `relevance_key`, `build: BuildSignal`, `history: HistoryFeatures?`, `index: CodeIndex?` | Names unique; a repo maps to at most one project; `repo None` gives `build_status "unknown"` |
 | `BuildSignal` | `status`, `build_exit_code`, `run_exit_code?`, `log`, `run_output?` | `status == "success"` exactly when `build_exit_code == 0`; run fields all null on failure |
 | `Requirement` | `id`, `text`, `jd_quote`, `priority (must/nice/context)`, `type` | `text` equals a JD bullet; `type` from a closed set |
 | `QuestionCandidate` | `id`, `project`, `area`, `target_level 1..4`, `template_id`, `anchor: Evidence`, `answer_key: list[KeyPoint]`, `requirement_ids` | One line of text; no personal or protected-attribute content; anchor resolves |
 | `TurnRecord` | `turn`, `question`, `source (suggested/interviewer)`, `candidate meta`, `answer`, `grade: TurnGrade?` | `turn` equals the count of `asked` calls; one `record` per `asked` |
-| `TurnGrade` | `project`, `area`, `level_shown 0..4`, `consistency`, `self_disclosure`, `matched_keys`, `quotes`, `rationale` | Labels from closed enums; quotes pass `find_quote` on the raw answer |
+| `TurnGrade` | `project`, `area`, `level_shown 0..4`, `consistency`, `self_disclosure`, `matched_keys`, `quotes`, `rationale`, `outcome` (derived `pass`/`partial`/`fail`) | Labels from closed enums; `outcome` follows the map in section 5.3; quotes pass `find_quote` on the raw answer |
 | `NotesState` | derived view of state | All three keys always present; `verified`/`contradicted` items always have evidence |
 | `Decision` | `value`, `evidence`, `heuristics_used` | Non-`Inconclusive` value or non-null level has paired evidence |
-| `Heuristic` | `name`, `threshold`, `source`, `llr`, `compute`, `describe` | Every number that changes a reply is a registry entry |
+| `Heuristic` | `name`, `key`, `threshold`, `source`, `llr: dict[outcome, float]`, `compute`, `describe` | Every number that changes a reply or a stop decision is a registry entry; `compute` may return `None`, and `to_report()` writes the text `n/a` for that value |
 
 ## 4. `start()` forensic pipeline
 
@@ -110,11 +110,11 @@ All records are frozen dataclasses. Lists are sorted by a declared key before th
 | 1 | Model load | Background thread: load GGUF, verify SHA-256 of first and last 64 MiB plus size (full hash in M5 image build), warm-up 64 tokens | Yes |
 | 2 | Ingest | Read `resume.txt`, JD, build logs, run output when the path is not null; sanitize | No |
 | 3 | Git and AST | Per repo in a process pool (sorted merge): history, identity, blame, tree-sitter index, detectors | No |
-| 4 | JD requirements | Bullet parser under headings ("Must", "Nice", "Requirements"); LLM only when the parser finds fewer than 2 bullets | Fallback |
+| 4 | JD requirements | Bullet parser under `## Requirements`: it reads the label line `Must have:` for must-have bullets and `Nice to have:` for nice-to-have bullets; LLM only when the parser finds fewer than 2 bullets | Fallback |
 | 5 | Resume projects and claims | Section parser for project headings and links; LLM splits bullets into atomic claims with `claim_type` | Yes |
-| 6 | Claim verification | Per deep project: programmatic checks, then LLM entailment on selected code spans | Yes |
+| 6 | Claim verification | Every repo project: programmatic checks. The top 3 deep projects also get LLM entailment on selected code spans | Yes (deep projects) |
 | 7 | Brief text | Overview, relevance line, statements, plan | Yes, template fallback |
-| 8 | Question bank | Code-anchored candidates with answer keys per deep project | Yes, template fallback |
+| 8 | Question bank | Code-anchored candidates with answer keys for the top 3 deep projects | Yes, template fallback |
 | 9 | Dossier prefix | Prefill the static interview prefix into the KV cache | Yes |
 | 10 | Verify and emit | Verifier over the whole brief | No |
 
@@ -169,7 +169,7 @@ A failed build is never ownership evidence against the candidate. It only affect
    - `test_coverage`: test files exist; build failure contradicts "all tests pass".
    - `bugfix`: commit messages and diffs that touch the named component.
    - `performance`: numbers in run output; otherwise `unverifiable`.
-3. For `feature` claims, the LLM receives the selected code spans and returns `supports`, `no_support` or `conflicts` with a span id. `supports` with a resolvable span gives `verified`.
+3. For `feature` claims on a deep project, the LLM receives the selected code spans and returns `supports`, `no_support` or `conflicts` with a span id. `supports` with a resolvable span gives `verified`. On the other repo projects, step 2 alone sets the status; no LLM entailment runs there.
 4. `contradicted` needs a failed programmatic check. An LLM-only `conflicts` label becomes `unverifiable` plus an `unclear` note.
 
 ### 4.7 Prompt-injection sanitization
@@ -185,7 +185,7 @@ Applies to the resume, JD, README files, code comments, string literals, commit 
 
 - Requirements come from the JD parser (section 3, `Requirement`). Each gets a `type` from: `programming`, `testing`, `design`, `version_control`, `data_storage`, `http_api`, `collaboration`, `language`, `other`.
 - Relevance key per project: `(-must_coverage, -nice_coverage, -bm25_score, resume_order)`. Coverage counts requirement types with a detector hit in that project's repo. Repo-less projects use resume text only, so they sort after repo projects with equal coverage.
-- Deep projects: the top 3 projects with a repo get phases 6 and 8. The others get template text.
+- Programmatic claim checks (section 4.6 step 2) run on every repo project. The top 3 projects with a repo are deep projects: they also get the LLM span-entailment step (section 4.6 step 3) and a generated question bank (phase 8). The other repo projects get template summary, relevance and statement text, and their claims carry the status from the programmatic checks. No repo project is left without claim verification.
 - Span selection per deep project: score spans by claim keyword overlap, requirement relevance, symbol in-degree and candidate line share. Take spans of at most 80 lines until 6,000 tokens.
 
 ### 4.9 Brief synthesis
@@ -203,8 +203,9 @@ Applies to the resume, JD, README files, code comments, string literals, commit 
 READY --suggest--> SUGGESTED --asked--> AWAITING_RECORD --record--> READY
 READY --report--> DONE            SUGGESTED --report--> DONE
 READY --suggest (stop rule or asked_count == 10)--> READY with question null
-ai_only: question null -> harness calls report
-copilot: question null -> interviewer may still call asked(own question)
+ai_only: any stop rule returns question null -> harness calls report
+copilot: question null only at asked_count == 10 or when no candidate with EIG > 0.02 bits remains
+copilot: after question null the interviewer may still call asked(own question)
 ```
 
 Out-of-order calls do not raise. The guard logs to stderr and returns the schema-valid reply for the current state.
@@ -225,17 +226,24 @@ Counterfactual constraints come from a fixed list keyed by detector facts (persi
 
 - Authorship: log-odds `l_p` per project. Start value = sum of forensic log-likelihood ratios, clipped to [-1.0, +1.0]. So forensics alone gives P between 0.27 and 0.73 and can never decide.
 - Level: distribution over {0, 1, 2, 3, 4} per area, uniform prior.
-- Grade outcome `y` in {pass, partial, fail}. Likelihoods are declared heuristics, for example `P(pass | level >= L) = 0.80`, `P(pass | level < L) = 0.15`.
-- Score of candidate q: `EIG(q) = 1.0 x IG_authorship + 0.7 x IG_level + 0.5 x IG_jobfit`, with `IG = H(X) - sum_y P(y) H(X | y)` in bits.
+- Coverage: one state per JD requirement from {`not_discussed`, `discussed`, `covered`}, uniform prior. `not_discussed` becomes `discussed` when a turn links that requirement. `discussed` becomes `covered` when the linked outcome is `pass`. A `partial` or a `fail` keeps `discussed`.
+- Grade outcome `y` in {pass, partial, fail}. The grader has no `outcome` field, so code derives `y` from the labels with this deterministic map. Apply the rules in this order, so `fail` wins:
+  - `fail`: `consistency = contradicts_code`, `consistency = not_applicable`, `consistency = unsupported` with `matched_keys = 0`, or `level_shown = 0`.
+  - `pass`: `consistency = consistent`, `level_shown >= target_level - 1`, and `matched_keys >= 1`.
+  - `partial`: `consistency = consistent` (and the `pass` test failed), or `consistency = unsupported` with `matched_keys >= 1`.
+- Authorship likelihoods, declared heuristics: `P(pass | author) = 0.80`, `P(partial | author) = 0.15`, `P(fail | author) = 0.05`; `P(pass | not author) = 0.34`, `P(partial | not author) = 0.30`, `P(fail | not author) = 0.36`. Each side sums to 1. A `pass` updates with the row for its level band: `level_shown >= 2` gives ln(0.55 / 0.15) = +1.30; `level_shown = 1` gives ln(0.25 / 0.19) = +0.27. The two bands sum to the `pass` row. A `partial` gives ln(0.15 / 0.30) = -0.69. A `fail` gives ln(0.05 / 0.36) = -1.97.
+- Score of candidate q: `EIG(q) = 1.0 x IG_authorship + 0.7 x IG_level + 0.5 x IG_jobfit`, with `IG(X) = H(X) - sum_y P(y) H(X | y)` in bits and `P(y) = P(y | author) P(author) + P(y | not author) P(not author)`. `IG_authorship` uses the authorship state of the linked project. `IG_jobfit` is the expected entropy reduction of the coverage state of the linked requirement, averaged over the question's `requirement_ids`.
 - Selection: highest `round(EIG, 6)`; tie-break `(relevance rank, area order, target_level, template_id)`.
-- Ladder: a pass on level L opens level L+1 for that area; a fail closes higher levels for that area and project.
+- Ladder: a `pass` on level L opens level L+1 for that area; a `fail` closes higher levels for that area and project.
 
-Stop rules (`question: null`):
+Stop rules. `ai_only` returns `question: null` on any rule. `copilot` returns `question: null` only at rule 1 or rule 4, so a scripted 10-turn copilot run never ends early.
 
-1. `asked_count == 10`.
+1. `asked_count == 10`. This cap is an absolute stop in both modes.
 2. At least 4 questions asked and the best `EIG < 0.05` bits.
-3. At least 4 questions asked and every repo project has P outside [0.15, 0.85] and each area has a level with probability >= 0.8.
-4. No question candidate is left.
+3. At least 4 questions asked, every repo project has authorship P outside [0.15, 0.85], and at least one area has a level with probability >= 0.8.
+4. No question candidate with EIG above 0.02 bits remains.
+
+Rules 2 and 3 are the two branches of one reachable early stop: a low best EIG, or a decided set of repository projects with at least one decided area. Rule 1 stays absolute.
 
 ### 5.4 Interviewer-authored questions (copilot)
 
@@ -245,7 +253,7 @@ Stop rules (`question: null`):
 
 - Empty or whitespace answer: no LLM call; assessment "No answer was given."; outcome `fail` for the level, no change to authorship.
 - Answer over 1,500 tokens: the LLM sees the first 1,200 and the last 300 tokens; quotes still come from the full raw answer.
-- Grader output (JSON schema, closed enums): `project`, `area`, `target_level`, `level_shown 0..4`, `consistency` (`consistent`, `contradicts_code`, `unsupported`, `not_applicable`), `self_disclosure` (`none`, `not_author`, `partial`), `matched_keys`, up to 3 `quotes`, `rationale` (at most 25 words).
+- Grader output (JSON schema, closed enums): `project`, `area`, `target_level`, `level_shown 0..4`, `consistency` (`consistent`, `contradicts_code`, `unsupported`, `not_applicable`), `self_disclosure` (`none`, `not_author`), `matched_keys`, up to 3 `quotes`, `rationale` (at most 25 words). The grader does not emit an `outcome`; code derives it from these labels with the map in section 5.3. An ambiguous disclosure is labelled `none` and adds an `unclear` note; there is no `partial` value.
 - `assessment`: one-line template from the labels plus the rationale. `follow_up`: the bank follow-up for a `partial` outcome, else `null`.
 - `notes()` is a pure function of state. `verified` and `contradicted` items pair `answer` and repository evidence. Before the first answer, brief-verified claims appear under `verified`. After it, unpaired items move to `unclear`.
 
@@ -280,38 +288,54 @@ Overall verdict: `Not Author` if any project is `Not Author`. `Author` if at lea
 | At least 5 commits over at least 2 days | +0.3 | JD: "small, meaningful commits" |
 | Test co-evolution >= 0.3 | +0.2 | Design prior v1 |
 | Any contradicted claim | -0.4 | Design prior v1 |
-| Answer `consistent`, level >= 2, at least 1 matched key | +1.0 | Design prior v1 |
-| Answer `consistent`, level 1 | +0.3 | Design prior v1 |
-| Answer `contradicts_code` | -1.2 | Design prior v1 |
-| Answer `unsupported` | -0.2 | Design prior v1 |
+| Answer outcome `pass`, `level_shown >= 2` | +1.30 | Design prior v1: ln(0.55 / 0.15) |
+| Answer outcome `pass`, `level_shown = 1` | +0.27 | Design prior v1: ln(0.25 / 0.19) |
+| Answer outcome `partial` | -0.69 | Design prior v1: ln(0.15 / 0.30) |
+| Answer outcome `fail` | -1.97 | Design prior v1: ln(0.05 / 0.36) |
 | Self-disclosure `not_author` | -3.0 | Design prior v1 |
 
-Thresholds: P >= 0.85 means `l >= 1.73`; P <= 0.15 means `l <= -1.73`. One strong answer (+1.0) plus maximum forensics (+1.0) gives 2.0, so `Author` needs at least one strong answer. `Not Author` without self-disclosure needs a contradiction (-1.2) plus a forensic negative (at least -0.6): -1.8. M4 may tune values on synthetic data. Each change updates the `source` text.
+Thresholds: ln(0.85 / 0.15) = 1.7346, so P >= 0.85 means `l >= 1.735`; P <= 0.15 means `l <= -1.735`. One `pass` answer at `level_shown >= 2` (+1.30) plus maximum forensics (+1.0) gives 2.30, so `Author` needs at least one strong answer. `Not Author` without self-disclosure needs one `fail` answer (-1.97) plus a forensic negative (at least -0.6): -2.57. M4 may tune values on synthetic data. Each change updates the `source` text.
 
 ### 6.3 Skill levels and job fit
 
 - Skill level per area = highest L with a graded turn where `level_shown >= L`, a verified answer quote, and the turn's anchor as repository evidence. A level is at most `target_level + 1`.
 - Null level: the `summary` says "not covered" (no turn in the area) or "asked, below level 1".
-- Job fit: one entry per JD requirement, in JD order. Level = highest graded level on turns linked to the requirement. The level is capped at 2 when no repository artifact supports the requirement. No linked turn gives null, with artifact evidence attached when it exists. Evidence includes the `job_description` quote of the bullet.
+- Job fit: one entry per JD requirement, in JD order. A level is emitted only when a linked turn supplies repository evidence, meaning its anchor resolves as `code` or `commit`, and, once answers exist, `answer` evidence. The level is the highest graded level on those linked turns. When either condition fails, the level is null. Every entry keeps the `job_description` quote of the bullet as its requirement anchor, and a null entry keeps any repository artifact evidence that exists.
 
 ### 6.4 `heuristics.py` contract
 
 ```python
 @dataclass(frozen=True)
 class Heuristic:
-    name: str              # human text, used as report "name"
-    key: str               # stable id
+    name: str                 # human text, used as report "name"
+    key: str                  # stable id
     threshold: float | str
-    source: str            # where the threshold came from
-    llr: tuple[float, float]  # (if pass, if fail); (0, 0) for observational
-    compute: Callable[[Features], float | str | None]
+    source: str               # where the threshold came from
+    llr: dict[str, float]     # outcome -> LLR, for example {"pass": 1.30, "fail": -1.97};
+                              # a two-outcome signal uses {"pass": x, "fail": y};
+                              # an observational signal uses {}
+    compute: Callable[[Features], float | str | None]  # None means "no value"
     describe: Callable[[float | str, float | str], str]  # free-text verdict
 REGISTRY: tuple[Heuristic, ...]   # sorted by key
 def evaluate(features) -> list[HeuristicResult]
 def to_report(results) -> list[dict]  # name, raw_value, threshold, verdict, source
 ```
 
-Named heuristics: `commit_share`, `line_share`, `bulk_commit_ratio`, `commit_count_span`, `test_coevolution`, `identity_match`, `claim_verified_ratio`, `contradicted_claims`, `answer_consistency_ratio`, `injection_like_spans`, `posterior_author_<project>`, `eig_stop_threshold`, `level_pass_likelihood`. A unit test fails when a threshold or weight in `engine/` or `report/` is not read from the registry.
+`to_report()` formats a missing computed value as the text `n/a`, because `report.schema.json` allows `raw_value` and `threshold` to be a number or non-whitespace text, never null.
+
+Named heuristics: `commit_share`, `line_share`, `bulk_commit_ratio`, `commit_count_span`, `test_coevolution`, `identity_match`, `claim_verified_ratio`, `contradicted_claims`, `answer_consistency_ratio`, `injection_like_spans`, `posterior_author_<project>`, `eig_stop_threshold`, `level_pass_likelihood`. The registry also holds every constant that changes a reply or a stop decision:
+
+- prior clip: -1.0 to +1.0;
+- EIG weights: 1.0, 0.7, 0.5;
+- `min_questions`: 4;
+- verdict bounds: 0.15 and 0.85, with log-odds -1.735 and +1.735;
+- Author level gate: `level >= 2`;
+- rank Jaccard: 0.5;
+- count-check tolerances: 10% pass and 50% contradict;
+- tree-sitter error threshold: 20% of nodes;
+- the 11 LLR values in section 6.2, with the sub-thresholds 5 commits and 2 days.
+
+A unit test fails when a threshold or weight in `engine/` or `report/` is not read from the registry.
 
 ### 6.5 Programmatic evidence verifier
 
@@ -325,7 +349,7 @@ Runs last in every reply builder (`start`, `suggest`, `record`, `notes`, `report
 
 ## 7. `rank()`
 
-- Input: the JD path and the list of `{candidate, report}`. No model, no files except the JD, no shared state.
+- Input: `job_description` as an object `{"path": ...}`, not a bare path (schemas/rank_params.schema.json), and the list of `{candidate, report}`. No model, no files except the JD, no shared state.
 - Requirements: the same deterministic JD parser as `start`. Report `job_fit` entries match JD bullets by normalized text, then by token Jaccard >= 0.5. Unmatched entries are ignored.
 - Defensive read: a level with empty evidence counts as null; a non-`Inconclusive` verdict with empty evidence counts as `Inconclusive`; a malformed report gets the lowest key but stays in the ranking.
 
@@ -357,7 +381,7 @@ Score key (sorted descending, then candidate id ascending):
 | Context | `n_ctx = 16384`, `n_batch = n_ubatch = 512`, one sequence, KV f16 |
 | Pinning | `models.lock`: repo id, revision commit, file size, SHA-256 |
 
-Assumption: `llama-cpp-python==0.3.16` loads Qwen3 GGUF and compiles JSON Schema grammars. The M2 smoke gate confirms this. If it fails, M2 pins the oldest later release that passes.
+Assumption: `llama-cpp-python==0.3.16` loads Qwen3 GGUF and compiles JSON Schema grammars, and a CUDA `sm_75` wheel exists. Both are unverified assumptions. The M2 smoke gate confirms both. If either fails, M2 pins the oldest later release that passes or changes the runtime.
 
 ### 8.2 VRAM table
 
@@ -374,7 +398,7 @@ Host RAM: model file in page cache 5.0 GB + Python, tree-sitter and git work abo
 
 ### 8.3 Throughput assumptions
 
-Assumption: prefill >= 800 tok/s and decode >= 25 tok/s. Published T4 numbers for Llama-3.1-8B Q4_K_M are 1,093 tok/s `pp512` and 34.4 tok/s `tg128`.
+Assumption: prefill >= 800 tok/s and decode >= 25 tok/s. Community `llama-bench` results for Llama-3.1-8B Q4_K_M on a T4 are 1,093 tok/s `pp512` and 34.4 tok/s `tg128`. `pp512` is an empty-KV benchmark. Llama-3.1-8B has 32 layers; Qwen3-8B has 36 layers. The figures are a reference point, not a prediction for Qwen3.
 
 ### 8.4 Latency budget
 
@@ -406,7 +430,11 @@ Interview calls:
 | `notes` | pure function | < 0.2 s | 2 s | 20 s |
 | `report` | 1,500/800 + 160/25 + 1.0 verify = 9.3 s | 9.3 s | 15 s | 20 s |
 | `rank` | no model load, pure function | < 2 s | 60 s | 600 s |
-| Exit after `report`/`rank` | flush, then `os._exit(0)` (no model teardown) | < 1 s | n/a | 10 s |
+| Exit after `report`/`rank` | stdio mode: flush, then `os._exit(0)` in `copilot.py:main()` after stdin EOF. Class and notebook modes return normally | < 1 s | n/a | 10 s |
+
+Each per-call budget above assumes that the 4,096-token static prefix is not re-prefilled. The M2 smoke gate in `tools/t4_smoke.py` makes a second identical call and requires its prefill cost to be less than half the prefill cost of the first call; it measures peak VRAM on that second call. If prefix reuse fails, `record` becomes 4,096/800 + 2,400/800 + 192/25 + 0.5 = 5.12 + 3.0 + 7.68 + 0.5 = 16.3 s, which exceeds the 16 s internal deadline and leaves only 3.7 s under the 20 s limit. The answer and output caps must then drop (for example 1,000 and 128) before M3.
+
+`os._exit(0)` is allowed only in the stdio loop in `copilot.py:main()` after stdin EOF. Class mode (`--class`) and notebook evaluation must return normally, so the harness can write its output files.
 
 ### 8.5 Decoding and prompt cache
 
@@ -465,9 +493,9 @@ Interview calls:
 
 | Milestone | Tests | Harness evidence |
 | --- | --- | --- |
-| M2 | Unit: sanitizer offsets, quote finder, git plumbing on fixture bundles, AST per language, claim checks; fixtures for failed build and `repo: null` | `harness run --script tests/scripts/zero_turns.json` exit 0 on 6 samples; `harness repro` exit 0 |
-| M3 | Policy unit tests (EIG math, tie-break, stop rules); grader schema tests; 10-question and empty-answer scripts; interviewer-authored questions | `harness run --mode copilot` and `--mode ai_only` exit 0; `latency.json` max <= 15 s |
-| M4 | Synthetic truth set: genuine authors, bulk-copy non-authors, mixed; zero false `Not Author` gate; registry lint; rank metamorphic tests (permute input, add evidence-free project, lengthen text: no rank gain) | `harness rank` twice, identical; `harness check --run DIR` exit 0 |
+| M2 | Unit: sanitizer offsets, quote finder, git plumbing on fixture bundles, AST per language, claim checks; fixtures for failed build and `repo: null` | `python3 -m harness run --class copilot.py:Copilot --script tests/scripts/zero_turns.json` exit 0 on 6 samples; `harness repro` exit 0 |
+| M3 | Policy unit tests (EIG math, tie-break, stop rules); grader schema tests; 10-question and empty-answer scripts; interviewer-authored questions | `python3 -m harness run --class copilot.py:Copilot --script tests/scripts/ten_questions.json --mode copilot` and the same with `--mode ai_only`, exit 0; `latency.json` `methods.<method>.max_seconds <= 15` |
+| M4 | Synthetic truth set: genuine authors, bulk-copy non-authors, mixed; zero false `Not Author` gate; registry lint; rank metamorphic tests (permute input, add evidence-free project, lengthen text: no rank gain) | `harness rank` twice, identical; each interview run made with `--job-description ranking/job_description.md`; `harness check --run DIR` exit 0 |
 | M5 | Red-team (injection in every source, adversarial answers); fairness swap (names, colleges, gender terms) gives identical verdicts and levels; profiler | Docker mode runs with `--gpus all`; Kaggle T4 notebook run |
 
 ## 13. Decisions and open questions
