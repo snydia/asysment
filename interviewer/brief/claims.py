@@ -13,7 +13,7 @@ from ..heuristics import constant_value
 from ..util.text import normalize_ws
 
 _BULLET_PREFIX = re.compile(r"^[-*\u2022][ \t]+")
-_COUNT = re.compile(r"(?<![0-9A-Za-z_+])\d+")
+_COUNT = re.compile(r"(?<![0-9A-Za-z_+#])\d+(?:,\d{3})*")
 _PERCENT_AFTER = re.compile(r"\s*(?:%|percent\b)", re.IGNORECASE)
 _VERSION_AFTER = re.compile(r"\.\d")
 _TESTS_AFTER = re.compile(r"[ \t]+(?:\w+[ \t]+){0,3}tests?\b", re.IGNORECASE)
@@ -246,7 +246,7 @@ def _stated_count(text):
             len(before) == 1 or not before[-2].isalnum()
         ):
             continue
-        digits = match.group(0)
+        digits = match.group(0).replace(",", "")
         value = int(digits)
         # A year-like four-digit number is a date, not a test count.
         if len(digits) == 4 and 1900 <= value <= 2099:

@@ -71,7 +71,9 @@ class CountCheckTest(unittest.TestCase):
             "Built the GTK4 UI and 12 tests.": 12,
             "Shipped an HTML5 frontend and 25 tests.": 25,
             "Wrote C++17 code and 9 tests.": 9,
+            "Built C#7 tools with 8 tests.": 8,
             "Added 40 unit tests.": 40,
+            "Ran 1,234 tests.": 1234,
         }
         for text, expected in cases.items():
             self.assertEqual(_stated_count(text), expected, text)
