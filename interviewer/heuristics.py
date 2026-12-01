@@ -1,0 +1,280 @@
+"""Registry of every threshold, weight and log-odds value.
+
+The engine and report read thresholds from here; nothing that changes a reply
+or a stop decision is hard-coded in those modules (DESIGN section 6.4).
+"""
+
+from dataclasses import dataclass, field
+from typing import Callable, Dict, Optional, Tuple
+
+from .evidence.model import HeuristicResult
+
+
+@dataclass(frozen=True)
+class Features(object):
+    commit_share: Optional[float] = None
+    line_share: Optional[float] = None
+    bulk_ratio: Optional[float] = None
+    commit_count: Optional[int] = None
+    span_days: Optional[int] = None
+    test_coevolution: Optional[float] = None
+    identity_level: Optional[str] = None
+    claim_verified_ratio: Optional[float] = None
+    contradicted_claims: Optional[int] = None
+    answer_consistency_ratio: Optional[float] = None
+    injection_like_spans: Optional[int] = None
+    posterior_author: Optional[float] = None
+    best_eig: Optional[float] = None
+    level_probability: Optional[float] = None
+
+
+@dataclass(frozen=True)
+class Heuristic(object):
+    name: str
+    key: str
+    threshold: object
+    source: str
+    llr: Dict[str, float]
+    compute: Callable[[Features], object]
+    describe: Callable[[object, object], str] = field(default_factory=lambda: _describe)
+
+
+def _describe(value, threshold):
+    if value is None:
+        return "no value"
+    return "observed %s against threshold %s" % (value, threshold)
+
+
+def _ratio(value, threshold):
+    if value is None:
+        return "no value"
+    state = "at or above" if float(value) >= float(threshold) else "below"
+    return "observed %.3f, %s the threshold %.3f" % (float(value), state, float(threshold))
+
+
+def _constant(value, label):
+    def compute(_features):
+        return value
+
+    def describe(_value, _threshold):
+        return "configured constant: %s" % label
+
+    return compute, describe
+
+
+def _get(name):
+    return lambda features: getattr(features, name)
+
+
+REGISTRY = (
+    Heuristic(
+        name="Commit share",
+        key="commit_share",
+        threshold=0.5,
+        source="Design prior v1: identity high needs at least 0.5 of the commits on main",
+        llr={"pass": 0.6, "fail": 0.0},
+        compute=_get("commit_share"),
+        describe=_ratio,
+    ),
+    Heuristic(
+        name="Surviving line share",
+        key="line_share",
+        threshold="informational",
+        source="Design prior v1: blame share excludes vendored and generated files",
+        llr={},
+        compute=_get("line_share"),
+    ),
+    Heuristic(
+        name="Bulk commit ratio",
+        key="bulk_commit_ratio",
+        threshold=0.8,
+        source="Design prior v1: one commit adding 80% or more of the lines is a bulk signal",
+        llr={"pass": -0.4, "fail": 0.0},
+        compute=_get("bulk_ratio"),
+        describe=_ratio,
+    ),
+    Heuristic(
+        name="Commit count and span",
+        key="commit_count_span",
+        threshold="5 commits over 2 days",
+        source='JD: "small, meaningful commits"',
+        llr={"pass": 0.3, "fail": 0.0},
+        compute=lambda features: None
+        if features.commit_count is None and features.span_days is None
+        else "%s commits / %s days" % (features.commit_count, features.span_days),
+        describe=lambda value, threshold: "observed %s against %s" % (value, threshold),
+    ),
+    Heuristic(
+        name="Test co-evolution",
+        key="test_coevolution",
+        threshold=0.3,
+        source="Design prior v1: code commits that also touch tests",
+        llr={"pass": 0.2, "fail": 0.0},
+        compute=_get("test_coevolution"),
+        describe=_ratio,
+    ),
+    Heuristic(
+        name="Identity match",
+        key="identity_match",
+        threshold="high",
+        source="Design prior v1: email or link handle gives high, name tokens give medium",
+        llr={},
+        compute=_get("identity_level"),
+        describe=lambda value, threshold: "level %s against required %s" % (value, threshold),
+    ),
+    Heuristic(
+        name="Verified claim ratio",
+        key="claim_verified_ratio",
+        threshold=0.5,
+        source="Design prior v1: share of atomic resume claims verified against code",
+        llr={},
+        compute=_get("claim_verified_ratio"),
+        describe=_ratio,
+    ),
+    Heuristic(
+        name="Contradicted claims",
+        key="contradicted_claims",
+        threshold=0,
+        source="Design prior v1: any contradicted claim is a negative signal",
+        llr={"pass": 0.0, "fail": -0.4},
+        compute=_get("contradicted_claims"),
+        describe=lambda value, threshold: "observed %s contradicted claim(s)" % (value,),
+    ),
+    Heuristic(
+        name="Answer consistency ratio",
+        key="answer_consistency_ratio",
+        threshold=0.5,
+        source="Design prior v1: answers labelled consistent out of graded answers",
+        llr={},
+        compute=_get("answer_consistency_ratio"),
+        describe=_ratio,
+    ),
+    Heuristic(
+        name="Injection-like spans",
+        key="injection_like_spans",
+        threshold=0,
+        source="DESIGN section 4.1: flagged instruction-like spans are data, never instructions",
+        llr={},
+        compute=_get("injection_like_spans"),
+        describe=lambda value, threshold: "observed %s flagged span(s)" % (value,),
+    ),
+    Heuristic(
+        name="Posterior authorship",
+        key="posterior_author_<project>",
+        threshold=0.85,
+        source="DESIGN section 6.1: Author needs P at or above 0.85; Not Author needs P at or below 0.15",
+        llr={},
+        compute=_get("posterior_author"),
+        describe=_ratio,
+    ),
+    Heuristic(
+        name="EIG stop threshold",
+        key="eig_stop_threshold",
+        threshold=0.05,
+        source="DESIGN section 5.3 stop rule 2: best expected information gain below 0.05 bits",
+        llr={},
+        compute=_get("best_eig"),
+        describe=lambda value, threshold: "best EIG %s bits against stop threshold %s bits"
+        % (value, threshold),
+    ),
+    Heuristic(
+        name="Level pass likelihood",
+        key="level_pass_likelihood",
+        threshold=0.8,
+        source="DESIGN section 5.3 stop rule 3: a decided area has a level probability at or above 0.8",
+        llr={},
+        compute=_get("level_probability"),
+        describe=_ratio,
+    ),
+)
+
+
+def _add(name, key, value, source):
+    compute, describe = _constant(value, name)
+    return Heuristic(
+        name=name,
+        key=key,
+        threshold=value,
+        source=source,
+        llr={},
+        compute=compute,
+        describe=describe,
+    )
+
+
+CONSTANTS = (
+    _add("Prior clip", "prior_clip", "-1.0 to +1.0", "DESIGN section 5.3: forensic prior is clipped"),
+    _add("EIG weight authorship", "eig_weight_authorship", 1.0, "DESIGN section 5.3"),
+    _add("EIG weight level", "eig_weight_level", 0.7, "DESIGN section 5.3"),
+    _add("EIG weight job fit", "eig_weight_jobfit", 0.5, "DESIGN section 5.3"),
+    _add("Minimum questions", "min_questions", 4, "DESIGN section 5.3 stop rules"),
+    _add("Stop EIG low", "stop_eig_low", 0.05, "DESIGN section 5.3 stop rule 2"),
+    _add("Stop EIG none", "stop_eig_none", 0.02, "DESIGN section 5.3 stop rule 4"),
+    _add("Stop level probability", "stop_level_probability", 0.8, "DESIGN section 5.3 stop rule 3"),
+    _add("Verdict low bound", "verdict_low", 0.15, "DESIGN section 6.1"),
+    _add("Verdict high bound", "verdict_high", 0.85, "DESIGN section 6.1"),
+    _add("Log-odds low", "logodds_low", -1.735, "ln(0.85 / 0.15)"),
+    _add("Log-odds high", "logodds_high", 1.735, "ln(0.85 / 0.15)"),
+    _add("Author level gate", "author_level_gate", 2, "DESIGN section 6.1 step 4"),
+    _add("Rank Jaccard", "rank_jaccard", 0.5, "DESIGN section 7"),
+    _add("Count tolerance pass", "count_tolerance_pass", 0.10, "DESIGN section 4.6 step 2"),
+    _add("Count tolerance contradict", "count_tolerance_contradict", 0.50, "DESIGN section 4.6 step 2"),
+    _add(
+        "Overview README length",
+        "overview_readme_chars",
+        200,
+        "docs/REPORT_FORMAT.md: overview quotes one README sentence, cut at a word boundary",
+    ),
+    _add("Tree-sitter error ratio", "tree_sitter_error_ratio", 0.20, "DESIGN section 4.4"),
+    _add("Identity mismatch share", "identity_mismatch_share", 0.1, "DESIGN section 6.2"),
+    _add("Level band A", "level_band_a", "pass 0.60 / partial 0.30 / fail 0.10", "DESIGN section 5.3"),
+    _add("Level band B", "level_band_b", "pass 0.25 / partial 0.45 / fail 0.30", "DESIGN section 5.3"),
+    _add("Level band C", "level_band_c", "pass 0.05 / partial 0.25 / fail 0.70", "DESIGN section 5.3"),
+    _add("Coverage prior", "coverage_prior", "1/3, 1/3, 1/3", "DESIGN section 5.3"),
+    _add("LLR identity high", "llr_identity_high", 0.6, "Design prior v1"),
+    _add("LLR identity mismatch", "llr_identity_mismatch", -0.6, "Design prior v1"),
+    _add("LLR bulk commit", "llr_bulk_commit", -0.4, "Design prior v1"),
+    _add("LLR commit span", "llr_commit_span", 0.3, "JD: small, meaningful commits"),
+    _add("LLR test co-evolution", "llr_test_coevolution", 0.2, "Design prior v1"),
+    _add("LLR contradicted claim", "llr_contradicted_claim", -0.4, "Design prior v1"),
+    _add("LLR pass level high", "llr_pass_level_high", 1.30, "ln(0.55 / 0.15)"),
+    _add("LLR pass level one", "llr_pass_level_one", 0.27, "ln(0.25 / 0.19)"),
+    _add("LLR partial", "llr_partial", -0.69, "ln(0.15 / 0.30)"),
+    _add("LLR fail", "llr_fail", -1.97, "ln(0.05 / 0.36)"),
+    _add("LLR not author", "llr_not_author", -3.0, "Design prior v1"),
+)
+
+ALL = tuple(sorted(REGISTRY + CONSTANTS, key=lambda heuristic: heuristic.key))
+
+
+def constant_value(key, default=None):
+    """Return the configured value of one registry constant."""
+    for heuristic in CONSTANTS:
+        if heuristic.key == key:
+            return heuristic.threshold
+    return default
+
+
+def evaluate(features):
+    """Evaluate every registry entry; a missing value becomes ``n/a`` in the report."""
+    results = []
+    for heuristic in ALL:
+        try:
+            value = heuristic.compute(features)
+        except Exception:
+            value = None
+        results.append(
+            HeuristicResult(
+                name=heuristic.name,
+                key=heuristic.key,
+                raw_value=value,
+                threshold=heuristic.threshold,
+                verdict=heuristic.describe(value, heuristic.threshold),
+                source=heuristic.source,
+            )
+        )
+    return results
+
+
+def to_report(results):
+    return [result.to_json() for result in results]
