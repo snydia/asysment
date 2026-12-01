@@ -66,6 +66,16 @@ class CountCheckTest(unittest.TestCase):
         self.assertEqual(_single("# tests 27", _facts(27)).status, "verified")
         self.assertEqual(_single("Wrote 30 unit tests with the Node.js test runner.", _facts(30)).status, "verified")
 
+    def test_digits_inside_identifiers_are_not_stated_counts(self):
+        cases = {
+            "Built the GTK4 UI and 12 tests.": 12,
+            "Shipped an HTML5 frontend and 25 tests.": 25,
+            "Wrote C++17 code and 9 tests.": 9,
+            "Added 40 unit tests.": 40,
+        }
+        for text, expected in cases.items():
+            self.assertEqual(_stated_count(text), expected, text)
+
 
 class CoverageIsNeverACountTest(unittest.TestCase):
     def test_percentages_are_not_stated_counts(self):

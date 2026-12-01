@@ -13,7 +13,7 @@ from ..heuristics import constant_value
 from ..util.text import normalize_ws
 
 _BULLET_PREFIX = re.compile(r"^[-*\u2022][ \t]+")
-_COUNT = re.compile(r"\d+")
+_COUNT = re.compile(r"(?<![0-9A-Za-z_+])\d+")
 _PERCENT_AFTER = re.compile(r"\s*(?:%|percent\b)", re.IGNORECASE)
 _VERSION_AFTER = re.compile(r"\.\d")
 _TESTS_AFTER = re.compile(r"[ \t]+(?:\w+[ \t]+){0,3}tests?\b", re.IGNORECASE)
