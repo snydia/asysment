@@ -26,7 +26,7 @@ rank(job_description, reports)  separate new process, 600 s, then exit within 10
 ```
 
 - Each `asked` is followed by exactly one `record`. `suggest` can be followed directly by `report`.
-- `ai_only`: any stop rule returns `question: null`, and that ends the interview. `copilot`: `question: null` comes only at `asked_count == 10` or when no question candidate with EIG above 0.02 bits remains, so a scripted 10-turn copilot run never ends early. After a `null`, the interviewer can still ask an own question.
+- `ai_only`: any stop rule returns `question: null`, and that ends the interview. `copilot`: `question: null` comes only at `asked_count == 10`, so a scripted 10-turn copilot run never ends early. After a `null`, the interviewer can still ask an own question.
 - No retry contract. An `error` reply or an exception ends the run with exit 2. The system therefore never raises and never returns `error`.
 
 ### 1.2 Evidence licensing
@@ -204,7 +204,7 @@ READY --suggest--> SUGGESTED --asked--> AWAITING_RECORD --record--> READY
 READY --report--> DONE            SUGGESTED --report--> DONE
 READY --suggest (stop rule or asked_count == 10)--> READY with question null
 ai_only: any stop rule returns question null -> harness calls report
-copilot: question null only at asked_count == 10 or when no candidate with EIG > 0.02 bits remains
+copilot: question null only at asked_count == 10; other stop rules use the fallback question list
 copilot: after question null the interviewer may still call asked(own question)
 ```
 
@@ -226,17 +226,18 @@ Counterfactual constraints come from a fixed list keyed by detector facts (persi
 
 - Authorship: log-odds `l_p` per project. Start value = sum of forensic log-likelihood ratios, clipped to [-1.0, +1.0]. So forensics alone gives P between 0.27 and 0.73 and can never decide.
 - Level: distribution over {0, 1, 2, 3, 4} per area, uniform prior.
-- Coverage: one state per JD requirement from {`not_discussed`, `discussed`, `covered`}, uniform prior. `not_discussed` becomes `discussed` when a turn links that requirement. `discussed` becomes `covered` when the linked outcome is `pass`. A `partial` or a `fail` keeps `discussed`.
+- Coverage: one distribution `coverage[r]` per JD requirement over {`not_discussed`, `discussed`, `covered`}, initial value `(1/3, 1/3, 1/3)`. The transition is deterministic. When one turn links requirement `r`, all mass on `not_discussed` moves to `covered` if the outcome is `pass`, else to `discussed`; a `partial` or a `fail` keeps the existing `discussed` mass. `IG_jobfit` is the entropy of `coverage[r]` before the update minus its entropy after the update, averaged over the question's `requirement_ids`.
 - Grade outcome `y` in {pass, partial, fail}. The grader has no `outcome` field, so code derives `y` from the labels with this deterministic map. Apply the rules in this order, so `fail` wins:
   - `fail`: `consistency = contradicts_code`, `consistency = not_applicable`, `consistency = unsupported` with `matched_keys = 0`, or `level_shown = 0`.
   - `pass`: `consistency = consistent`, `level_shown >= target_level - 1`, and `matched_keys >= 1`.
   - `partial`: `consistency = consistent` (and the `pass` test failed), or `consistency = unsupported` with `matched_keys >= 1`.
 - Authorship likelihoods, declared heuristics: `P(pass | author) = 0.80`, `P(partial | author) = 0.15`, `P(fail | author) = 0.05`; `P(pass | not author) = 0.34`, `P(partial | not author) = 0.30`, `P(fail | not author) = 0.36`. Each side sums to 1. A `pass` updates with the row for its level band: `level_shown >= 2` gives ln(0.55 / 0.15) = +1.30; `level_shown = 1` gives ln(0.25 / 0.19) = +0.27. The two bands sum to the `pass` row. A `partial` gives ln(0.15 / 0.30) = -0.69. A `fail` gives ln(0.05 / 0.36) = -1.97.
-- Score of candidate q: `EIG(q) = 1.0 x IG_authorship + 0.7 x IG_level + 0.5 x IG_jobfit`, with `IG(X) = H(X) - sum_y P(y) H(X | y)` in bits and `P(y) = P(y | author) P(author) + P(y | not author) P(not author)`. `IG_authorship` uses the authorship state of the linked project. `IG_jobfit` is the expected entropy reduction of the coverage state of the linked requirement, averaged over the question's `requirement_ids`.
+- Level likelihoods, declared heuristics: `P(y | band)` over three bands, where band `A` is `level >= target_level`, band `B` is `level = target_level - 1`, and band `C` is `level <= target_level - 2`. Band `A` = `(pass 0.60, partial 0.30, fail 0.10)`, band `B` = `(0.25, 0.45, 0.30)`, band `C` = `(0.05, 0.25, 0.70)`. The level update applies Bayes' rule to `level_dist[area]` with the row for the current `target_level`.
+- Score of candidate q: `EIG(q) = 1.0 x IG_authorship + 0.7 x IG_level + 0.5 x IG_jobfit`, with `IG(X) = H(X) - sum_y P_X(y) H(X | y)` in bits, where `P_X(y) = sum_x P_X(x) P(y | x)` uses the marginal of that same variable `X` and not the authorship marginal. `IG_authorship` uses the authorship state of the linked project. `IG_jobfit` is the expected entropy reduction of `coverage[r]`.
 - Selection: highest `round(EIG, 6)`; tie-break `(relevance rank, area order, target_level, template_id)`.
 - Ladder: a `pass` on level L opens level L+1 for that area; a `fail` closes higher levels for that area and project.
 
-Stop rules. `ai_only` returns `question: null` on any rule. `copilot` returns `question: null` only at rule 1 or rule 4, so a scripted 10-turn copilot run never ends early.
+Stop rules. `ai_only` returns `question: null` on any rule. `copilot` returns `question: null` only at rule 1. When rule 2, 3 or 4 applies and `asked_count < 10`, `copilot` asks the next entry of the deterministic fallback list (project overview, then job fit) instead of stopping, so a scripted 10-turn copilot run never ends early.
 
 1. `asked_count == 10`. This cap is an absolute stop in both modes.
 2. At least 4 questions asked and the best `EIG < 0.05` bits.
@@ -328,11 +329,14 @@ Named heuristics: `commit_share`, `line_share`, `bulk_commit_ratio`, `commit_cou
 - prior clip: -1.0 to +1.0;
 - EIG weights: 1.0, 0.7, 0.5;
 - `min_questions`: 4;
+- stop-rule constants: 0.05 bits and 0.02 bits for the EIG checks, 0.8 for the level probability;
 - verdict bounds: 0.15 and 0.85, with log-odds -1.735 and +1.735;
 - Author level gate: `level >= 2`;
 - rank Jaccard: 0.5;
 - count-check tolerances: 10% pass and 50% contradict;
 - tree-sitter error threshold: 20% of nodes;
+- identity-mismatch sub-threshold: commit share 0.1;
+- level band likelihoods from section 5.3, and the coverage prior `(1/3, 1/3, 1/3)`;
 - the 11 LLR values in section 6.2, with the sub-thresholds 5 commits and 2 days.
 
 A unit test fails when a threshold or weight in `engine/` or `report/` is not read from the registry.

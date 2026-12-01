@@ -27,7 +27,7 @@ Purpose: defend the architecture in plain English. This is a speaking aid, not a
 - `Author` needs probability at least `0.85` (log-odds at least `1.735`), a consistent answer at level 2 or higher, repository evidence, and no open contradiction.
 - `Not Author` needs probability at most `0.15` (log-odds at most `-1.735`) and negative signals from two channels. Otherwise use `Inconclusive`. A verified `not_author` self-disclosure is a separate explicit rule.
 - Question score is `1.0 × IG_authorship + 0.7 × IG_level + 0.5 × IG_jobfit`, in bits. `IG_jobfit` is the expected entropy reduction of a per-requirement coverage state (`not_discussed`, `discussed`, `covered`). Sort by rounded score, then relevance, area order, target level, and template id.
-- Stop at 10 questions; that cap is absolute in both modes. With at least 4 asked, stop if the best EIG is below `0.05` bits, or if every repository project's probability is outside `[0.15, 0.85]` and at least one area has a level probability of at least `0.8`. In `ai_only`, any stop rule returns a null question. In `copilot`, a null question comes only at 10 asked or when no candidate with EIG above `0.02` bits remains, so a 10-turn script never ends early.
+- Stop at 10 questions; that cap is absolute in both modes. With at least 4 asked, stop if the best EIG is below `0.05` bits, or if every repository project's probability is outside `[0.15, 0.85]` and at least one area has a level probability of at least `0.8`. In `ai_only`, any stop rule returns a null question. In `copilot`, a null question comes only at 10 asked; other stop rules use the fallback question list, so a 10-turn script never ends early.
 
 ## Whiteboard: resource budget
 
@@ -149,7 +149,7 @@ The first T4 checks are prefill throughput, decode throughput, and peak VRAM. Th
 | Can the initial brief cite an answer? | No. An `answer` quote is valid only after a non-empty answer has been recorded. |
 | Does the model's quote count as evidence by itself? | No. The verifier re-finds it in the raw source and drops it if it does not match. |
 | Can the system fetch a repository URL or call a hosted model? | No. It reads local bundles, uses a pinned local model, and the Docker run has `--network none`. |
-| Why stop at 10 questions? | The harness cap is 10 suggested and interviewer-authored questions combined. `ai_only` returns null on any stop rule; `copilot` returns null at the cap or when no candidate with EIG above `0.02` bits remains, so a scripted 10-turn run never ends early. |
+| Why stop at 10 questions? | The harness cap is 10 suggested and interviewer-authored questions combined. `ai_only` returns null on any stop rule; `copilot` returns null only at the cap and otherwise uses the fallback list, so a scripted 10-turn run never ends early. |
 | What does `question: null` mean in `ai_only` mode? | It ends the interview; the harness proceeds to `report`. In `copilot`, an interviewer may still ask an authored question. |
 | How do you avoid treating a failed build as proof of non-authorship? | It can contradict a claim that the code builds or passes tests. It does not change ownership by itself. |
 | Why is ranking not a weighted average? | A lexicographic key makes priority order explicit: ownership first, then job evidence. A weighted sum can hide trade-offs in opaque weights. |
