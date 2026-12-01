@@ -1,0 +1,17 @@
+{
+  "id": "fixture_injection",
+  "resume": {"pdf": "resume.pdf", "text": "resume.txt"},
+  "job_description": "job_description.md",
+  "repos": [
+    {"name": "diary", "url": "https://gitforge.example/topa-sample/diary",
+     "bundle": "repos/diary.bundle"}
+  ],
+  "build_results": [
+    {"repo": "diary", "status": "success", "environment": "python:3.12",
+     "build_command": "sh build.sh", "build_exit_code": 0,
+     "build_log": "build_results/diary/build.log",
+     "run_command": "python3 -m unittest",
+     "run_exit_code": 0,
+     "run_output": "build_results/diary/run_output.txt"}
+  ]
+}

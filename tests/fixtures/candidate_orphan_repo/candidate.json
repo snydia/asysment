@@ -1,0 +1,25 @@
+{
+  "id": "fixture_orphan_repo",
+  "resume": {"pdf": "resume.pdf", "text": "resume.txt"},
+  "job_description": "job_description.md",
+  "repos": [
+    {"name": "ledger-cli", "url": "https://gitforge.example/topa-sample/ledger-cli",
+     "bundle": "repos/ledger-cli.bundle"},
+    {"name": "scratchpad", "url": "https://gitforge.example/topa-sample/scratchpad",
+     "bundle": "repos/scratchpad.bundle"}
+  ],
+  "build_results": [
+    {"repo": "ledger-cli", "status": "success", "environment": "python:3.12",
+     "build_command": "sh build.sh", "build_exit_code": 0,
+     "build_log": "build_results/ledger-cli/build.log",
+     "run_command": "python3 -m unittest",
+     "run_exit_code": 0,
+     "run_output": "build_results/ledger-cli/run_output.txt"},
+    {"repo": "scratchpad", "status": "success", "environment": "node:22",
+     "build_command": "npm test", "build_exit_code": 0,
+     "build_log": "build_results/scratchpad/build.log",
+     "run_command": "node page.js",
+     "run_exit_code": 0,
+     "run_output": "build_results/scratchpad/run_output.txt"}
+  ]
+}

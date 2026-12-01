@@ -1,0 +1,11 @@
+Topa Sample
+topa.sample@mailbox.example | https://gitforge.example/topa-sample
+
+PROJECTS
+ledger-cli - a small shared-expense ledger (Jan 2026 - Feb 2026)
+https://gitforge.example/topa-sample/ledger-cli
+- Built a command-line ledger in Python with sqlite3 storage.
+- Wrote 1 unittest test for the database connection.
+
+ACTIVITIES
+- Member of the college coding club.
