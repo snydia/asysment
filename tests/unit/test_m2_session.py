@@ -4,7 +4,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
+import types
 import unittest
+from unittest import mock
 
 import m2support
 from interviewer import config
@@ -275,6 +278,152 @@ class LlmBackendTest(unittest.TestCase):
         self.assertIsNone(backend.generate("claims", {}, Deadline(-1)))
 
 
+class _FakeLlama(object):
+    instances = []
+    fail = False
+
+    def __init__(self, **kwargs):
+        if _FakeLlama.fail:
+            raise RuntimeError("CUDA is not available")
+        self.kwargs = kwargs
+        self.call_kwargs = None
+        _FakeLlama.instances.append(self)
+
+    def create_chat_completion(self, **kwargs):
+        self.call_kwargs = kwargs
+        return {"choices": [{"message": {"content": json.dumps({"claims": []})}}]}
+
+
+class RuntimeLockTest(unittest.TestCase):
+    def _settings(self):
+        return {
+            "n_ctx": 2048,
+            "n_batch": 64,
+            "n_ubatch": 64,
+            "n_gpu_layers": 0,
+            "flash_attn": False,
+            "temperature": 0,
+            "top_k": 1,
+            "top_p": 0.9,
+            "repeat_penalty": 1.05,
+            "seed": 0,
+        }
+
+    def _run(self, lock, path):
+        import interviewer.llm.runtime as runtime
+        from interviewer.llm.schemas import CALL_SCHEMAS
+
+        fake = types.ModuleType("llama_cpp")
+        fake.Llama = _FakeLlama
+        _FakeLlama.instances = []
+        _FakeLlama.fail = False
+        env = {
+            "INTERVIEWER_LLM_BACKEND": "llama",
+            "INTERVIEWER_MODEL_PATH": path,
+            "INTERVIEWER_MODEL_FALLBACK_PATH": "",
+        }
+        with mock.patch.dict(sys.modules, {"llama_cpp": fake}), mock.patch.dict(
+            os.environ, env
+        ):
+            backend = LLM.load(lock)
+            result = backend.generate("claims", {"project": "p"})
+        self.assertIsNotNone(result)
+        return backend, _FakeLlama.instances, CALL_SCHEMAS
+
+    def test_runtime_settings_schema_and_sampling_come_from_the_lock(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model_path = os.path.join(folder, "model.gguf")
+            with open(model_path, "wb") as handle:
+                handle.write(b"model" * 10)
+            lock = {
+                "primary": {"path": model_path, "size": 50},
+                "runtime": self._settings(),
+            }
+            backend, instances, schemas_mod = self._run(lock, model_path)
+        self.assertEqual(backend.backend, "llama")
+        instance = instances[0]
+        self.assertEqual(instance.kwargs["n_ctx"], 2048)
+        self.assertEqual(instance.kwargs["n_gpu_layers"], 0)
+        self.assertFalse(instance.kwargs["flash_attn"])
+        self.assertEqual(instance.call_kwargs["top_p"], 0.9)
+        self.assertEqual(instance.call_kwargs["repeat_penalty"], 1.05)
+        self.assertEqual(
+            instance.call_kwargs["response_format"]["schema"],
+            schemas_mod["claims"],
+        )
+
+    def test_a_head_tail_hash_mismatch_falls_back_once(self):
+        from interviewer.llm.runtime import _head_tail_digest
+
+        with tempfile.TemporaryDirectory() as folder:
+            primary = os.path.join(folder, "primary.gguf")
+            fallback = os.path.join(folder, "fallback.gguf")
+            for path in (primary, fallback):
+                with open(path, "wb") as handle:
+                    handle.write(b"model" * 10)
+            digest = _head_tail_digest(fallback)
+            lock = {
+                "primary": {
+                    "path": primary,
+                    "size": 50,
+                    "head_tail_sha256": "0" * 64,
+                },
+                "fallback": {
+                    "files": [
+                        {"name": os.path.basename(fallback), "size": 50,
+                         "head_tail_sha256": digest}
+                    ]
+                },
+                "runtime": self._settings(),
+            }
+            env = {
+                "INTERVIEWER_LLM_BACKEND": "llama",
+                "INTERVIEWER_MODEL_PATH": primary,
+                "INTERVIEWER_MODEL_FALLBACK_PATH": fallback,
+            }
+            fake = types.ModuleType("llama_cpp")
+            fake.Llama = _FakeLlama
+            _FakeLlama.instances = []
+            _FakeLlama.fail = False
+            with mock.patch.dict(sys.modules, {"llama_cpp": fake}), mock.patch.dict(
+                os.environ, env
+            ):
+                backend = LLM.load(lock)
+                backend.generate("claims", {})
+        self.assertEqual(backend.backend, "llama")
+        self.assertEqual(len(_FakeLlama.instances), 1)
+        self.assertEqual(_FakeLlama.instances[0].kwargs["model_path"], fallback)
+
+    def test_a_model_load_failure_falls_back_to_template(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model_path = os.path.join(folder, "model.gguf")
+            with open(model_path, "wb") as handle:
+                handle.write(b"model" * 10)
+            lock = {
+                "primary": {"path": model_path, "size": 50},
+                "runtime": self._settings(),
+            }
+            fake = types.ModuleType("llama_cpp")
+            fake.Llama = _FakeLlama
+            _FakeLlama.instances = []
+            _FakeLlama.fail = True
+            env = {
+                "INTERVIEWER_LLM_BACKEND": "llama",
+                "INTERVIEWER_MODEL_PATH": model_path,
+                "INTERVIEWER_MODEL_FALLBACK_PATH": "",
+            }
+            try:
+                with mock.patch.dict(sys.modules, {"llama_cpp": fake}), mock.patch.dict(
+                    os.environ, env
+                ):
+                    backend = LLM.load(lock)
+                    result = backend.generate("claims", {})
+            finally:
+                _FakeLlama.fail = False
+        self.assertEqual(backend.backend, "template")
+        self.assertIsNone(result)
+
+
 class StdioMainTest(unittest.TestCase):
     def test_one_valid_json_line_per_request_and_exit_zero(self):
         requests = [
@@ -328,6 +477,76 @@ class StdioMainTest(unittest.TestCase):
         self.assertEqual(instance.rank("jd", [])["ranking"], [])
         self.assertIsNone(instance.suggest()["question"])
         self.assertIsNone(instance.record("")["follow_up"])
+
+
+class ProjectLinkingTest(unittest.TestCase):
+    """A repo belongs to at most one project; extra names stay unique."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.repo_path = m2support.clone_repo(m2support.fixture("candidate_no_repo"), "notes-tool")
+        cls.jd_path = os.path.join(
+            m2support.fixture("candidate_no_repo"), "job_description.md"
+        )
+
+    def _start(self, resume_text, repos):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")
+        handle.write(resume_text)
+        handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        from interviewer.api import Session
+
+        session = Session()
+        session.start(
+            {"text_path": handle.name},
+            repos,
+            {"path": self.jd_path},
+            [],
+            "copilot",
+        )
+        return session
+
+    def test_a_duplicated_repo_links_to_only_one_project(self):
+        resume = (
+            "Topa Sample\n\nPROJECTS\n"
+            "Alpha\nhttps://gitforge.example/topa-sample/notes-tool\n- Built a thing.\n\n"
+            "Beta\nhttps://gitforge.example/topa-sample/notes-tool\n- Did another thing.\n\n"
+            "EDUCATION\n- Somewhere.\n"
+        )
+        session = self._start(
+            resume, [{"name": "notes-tool", "url": "https://gitforge.example/topa-sample/notes-tool",
+                      "path": self.repo_path}]
+        )
+        projects = {project.name: project for project in session.projects}
+        self.assertEqual(projects["Alpha"].repo, "notes-tool")
+        self.assertIsNone(projects["Beta"].repo)
+        self.assertEqual(
+            sorted(project["repo"] for project in session.brief["projects"] if project["repo"]),
+            ["notes-tool"],
+        )
+
+    def test_an_orphan_repo_name_never_collides_with_a_project_name(self):
+        resume = (
+            "Topa Sample\n\nPROJECTS\n"
+            "alpha\nhttps://gitforge.example/topa-sample/one\n- Built a thing.\n\n"
+            "beta\n- Did another thing.\n\n"
+            "EDUCATION\n- Somewhere.\n"
+        )
+        session = self._start(
+            resume,
+            [
+                {"name": "one", "url": "https://gitforge.example/topa-sample/one",
+                 "path": self.repo_path},
+                {"name": "alpha", "url": "https://gitforge.example/topa-sample/alpha",
+                 "path": self.repo_path},
+            ],
+        )
+        names = [project["name"] for project in session.brief["projects"]]
+        self.assertEqual(len(names), len(set(names)))
+        extra = [project for project in session.brief["projects"] if project["repo"] == "alpha"]
+        self.assertEqual(len(extra), 1)
+        self.assertNotEqual(extra[0]["name"], "alpha")
+        self.assertIn("extra repository", extra[0]["name"])
 
 
 if __name__ == "__main__":

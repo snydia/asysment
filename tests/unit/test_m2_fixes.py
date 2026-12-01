@@ -71,7 +71,15 @@ class CoverageIsNotACountTest(unittest.TestCase):
 
 class GenuineCountsStillVerifyTest(unittest.TestCase):
     def test_wrote_61_unittest_tests(self):
-        claim = _claim("Wrote 61 unittest tests and added a Markdown export.", _facts(61))
+        project = types.SimpleNamespace(
+            name="Example", bullets=["- Wrote 61 unittest tests and added a Markdown export."]
+        )
+        claims = extract_claims(project, _facts(61))
+        self.assertEqual(
+            [claim.text for claim in claims],
+            ["Wrote 61 unittest tests", "added a Markdown export."],
+        )
+        claim = claims[0]
         self.assertEqual(claim.claim_type, "count")
         self.assertEqual(claim.status, "verified")
 

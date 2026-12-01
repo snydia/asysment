@@ -9,14 +9,7 @@ from datetime import datetime
 from ..config import BLAME_FILE_CAP, MAX_FILE_BYTES
 from ..evidence.model import HistoryFeatures
 
-_VENDORED = (
-    "node_modules/",
-    "dist/",
-    "build/",
-    "target/",
-    ".git/",
-    "vendor/",
-)
+_VENDORED_SEGMENTS = ("node_modules", "dist", "build", "target", ".git", "vendor")
 _VENDORED_SUFFIXES = (".min.js", ".lock", "package-lock.json", "yarn.lock", "poetry.lock")
 _CODE_SUFFIXES = (
     ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".c", ".h", ".cpp", ".cc", ".hpp", ".hxx",
@@ -24,9 +17,10 @@ _CODE_SUFFIXES = (
 
 
 def _excluded(path):
-    lowered = path.lower()
-    if any(segment in lowered for segment in _VENDORED):
+    segments = path.lower().split("/")[:-1]
+    if any(segment in _VENDORED_SEGMENTS for segment in segments):
         return True
+    lowered = path.lower()
     if any(lowered.endswith(suffix) for suffix in _VENDORED_SUFFIXES):
         return True
     return False
@@ -136,6 +130,15 @@ def analyze_history(repo, identity):
 def _line_share(repo, identity):
     emails = set(value.lower() for value in identity.emails)
     handles = set(value.lower() for value in identity.handles)
+    # ``blame`` reports the author email; a medium identity match only has
+    # names, so map each blamed commit back to its author name as well.
+    names = set(value.strip().lower() for value in identity.names)
+    name_by_sha = {}
+    try:
+        for commit in repo.commits():
+            name_by_sha[commit.sha] = (commit.name or "").strip().lower()
+    except Exception:
+        name_by_sha = {}
     candidate_lines = 0
     total_lines = 0
     checked = 0
@@ -146,14 +149,20 @@ def _line_share(repo, identity):
             continue
         if not entry.path.lower().endswith(_CODE_SUFFIXES):
             continue
+        size = getattr(entry, "size", None)
+        if size is not None and size > MAX_FILE_BYTES:
+            continue
         data = repo.show(entry.path)
         if data is None or len(data) > MAX_FILE_BYTES:
             continue
         checked += 1
-        for _sha, email in repo.blame(entry.path):
+        for sha, email in repo.blame(entry.path):
             total_lines += 1
             lowered = (email or "").lower()
-            if lowered in emails or lowered.split("@", 1)[0] in handles:
+            matched = lowered in emails or lowered.split("@", 1)[0] in handles
+            if not matched and names and name_by_sha.get(sha) in names:
+                matched = True
+            if matched:
                 candidate_lines += 1
     if total_lines == 0:
         return None

@@ -43,7 +43,10 @@ _SOURCE_SUFFIXES = (
     ".go",
     ".rs",
 )
-_RUN_COUNT = re.compile(r"(?:Ran\s+)?(\d+)\s+(?:tests?\s+)?(?:passed|tests?)\b", re.IGNORECASE)
+_RUN_COUNT = re.compile(r"\bRan\s+(\d+)\s+tests?\b", re.IGNORECASE)
+_HASH_TEST_COUNT = re.compile(r"^#[ \t]*tests[ \t]+(\d+)[ \t]*$", re.MULTILINE)
+_TAP_OK = re.compile(r"^ok[ \t]+(\d+)[ \t]+-", re.MULTILINE)
+_PASSED_COUNT = re.compile(r"\b(\d+)\s+passed\b", re.IGNORECASE)
 
 
 def _norm_name(value):
@@ -65,12 +68,25 @@ def _constant(key):
 
 
 def _run_test_count(text):
-    for match in _RUN_COUNT.finditer(text or ""):
-        try:
-            return int(match.group(1))
-        except ValueError:
-            continue
-    return None
+    """Return the test count reported by a build log or a run output.
+
+    Handles the Python ``Ran N tests`` and ``N passed`` summaries, the Node
+    ``# tests N`` summary and the TAP ``ok N - ...`` lines.  The Node summary is
+    preferred because it is the authoritative total.
+    """
+    if not text:
+        return None
+    match = _HASH_TEST_COUNT.search(text)
+    if match:
+        return int(match.group(1))
+    match = _RUN_COUNT.search(text)
+    if match:
+        return int(match.group(1))
+    match = _PASSED_COUNT.search(text)
+    if match:
+        return int(match.group(1))
+    tap = [int(value) for value in _TAP_OK.findall(text)]
+    return max(tap) if tap else None
 
 
 _README_SUFFIXES = (".md", ".markdown", ".txt", ".rst")
@@ -147,11 +163,13 @@ class Session(object):
             self._try_llm()
 
             linked = {}
+            used_repos = set()
             for resume_project in self.resume_projects:
-                matched = self._link_repo(resume_project, repos or [])
-                if matched:
+                matched = self._link_repo(resume_project, repos or [], used_repos)
+                if matched and matched not in used_repos:
                     linked[resume_project.resume_order] = matched
-            linked_repos = set(linked.values())
+                    used_repos.add(matched)
+            linked_repos = set(used_repos)
             projects = []
             for resume_project in self.resume_projects:
                 repo = linked.get(resume_project.resume_order)
@@ -166,10 +184,24 @@ class Session(object):
                     )
                 )
             extras = sorted(name for name in repo_map if name not in linked_repos)
+            used_names = set(project.name for project in projects)
             for offset, name in enumerate(extras):
+                display = name
+                if display in used_names:
+                    display = "%s (extra repository)" % name
+                    counter = 2
+                    while display in used_names:
+                        display = "%s (extra repository %d)" % (name, counter)
+                        counter += 1
+                used_names.add(display)
                 projects.append(
                     self._make_extra_project(
-                        resume_doc, name, repo_map, builds, len(self.resume_projects) + offset
+                        resume_doc,
+                        name,
+                        repo_map,
+                        builds,
+                        len(self.resume_projects) + offset,
+                        project_name=display,
                     )
                 )
 
@@ -217,25 +249,33 @@ class Session(object):
             from .llm import LLM
 
             self._llm = LLM.load()
+            # The background loader from the previous session must not count
+            # uses from this one (DESIGN section 4.1 phase 1).
+            self._llm.reset()
         except Exception as exc:
             config.log("model runtime unavailable (%s); using template" % (exc,))
             self._llm = None
 
-    def _link_repo(self, resume_project, repos):
+    def _link_repo(self, resume_project, repos, used=()):
+        """Return the repo name for one resume project, never one already used."""
         section = resume_project.section_text or ""
         for entry in repos:
             if not isinstance(entry, dict):
                 continue
+            name = entry.get("name")
+            if not name or name in used:
+                continue
             url = entry.get("url")
             if isinstance(url, str) and url and url in section:
-                return entry.get("name")
+                return name
         for entry in repos:
             if not isinstance(entry, dict):
                 continue
-            if _norm_name(entry.get("name")) and _norm_name(entry.get("name")) == _norm_name(
-                resume_project.name
-            ):
-                return entry.get("name")
+            name = entry.get("name")
+            if not name or name in used:
+                continue
+            if _norm_name(name) and _norm_name(name) == _norm_name(resume_project.name):
+                return name
         return None
 
     def _make_project(self, resume_doc, resume_project, repo, repo_map, builds, deadline):
@@ -286,7 +326,7 @@ class Session(object):
             relevance_score=relevance,
         )
 
-    def _make_extra_project(self, resume_doc, name, repo_map, builds, order):
+    def _make_extra_project(self, resume_doc, name, repo_map, builds, order, project_name=None):
         build = builds.get(name)
         history = None
         index = None
@@ -313,7 +353,7 @@ class Session(object):
             history,
         )
         return Project(
-            name=name,
+            name=project_name or name,
             repo=name,
             resume_order=10000 + order,
             overview="",
@@ -364,11 +404,19 @@ class Session(object):
         facts = {
             "repo": repo,
             "file_lines": file_lines,
+            "files": list(index.files),
             "readme_text": _readme_text(git, index),
             "test_files": [test.path for test in index.tests],
             "first_test_line": index.tests[0].line if index.tests else 1,
             "test_count": len(index.tests),
-            "run_test_count": _run_test_count(build.run_output_text if build else ""),
+            "run_test_count": _run_test_count(
+                "\n".join(
+                    [
+                        build.run_output_text if build else "",
+                        build.log_text if build else "",
+                    ]
+                )
+            ),
             "languages": languages,
             "imports": imports,
             "build_files": build_files,
@@ -501,7 +549,21 @@ class Session(object):
                 "evidence": [],
             }
         )
-        return bank
+        # A repo-less project gets an opening question and an overview question
+        # that are identical; normalize the text and keep one candidate each.
+        deduped = []
+        seen = set()
+        for item in bank:
+            question = _one_line(item.get("question") or "")
+            if not question:
+                continue
+            key = (question, item.get("project", ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            item["question"] = question
+            deduped.append(item)
+        return deduped
 
     def _bank_item(self, project, area, question, reason, path, start, end):
         evidence = []

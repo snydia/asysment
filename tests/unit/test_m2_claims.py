@@ -34,7 +34,14 @@ def _single(text, facts):
 
 class CountCheckTest(unittest.TestCase):
     def test_count_match_is_verified_and_carries_code_evidence(self):
-        claim = _single("Wrote 61 unittest tests and added a Markdown export.", _facts(61))
+        claims = extract_claims(
+            _project(["Wrote 61 unittest tests and added a Markdown export."]), _facts(61)
+        )
+        self.assertEqual(
+            [claim.text for claim in claims],
+            ["Wrote 61 unittest tests", "added a Markdown export."],
+        )
+        claim = claims[0]
         self.assertEqual(claim.claim_type, "count")
         self.assertEqual(claim.status, "verified")
         self.assertTrue(any(item.kind == "code" for item in claim.evidence))
@@ -190,6 +197,150 @@ class RealResumeClaimsTest(unittest.TestCase):
                         any(item.kind in ("code", "commit", "build") for item in claim.evidence),
                         claim,
                     )
+
+
+class StatedCountAdjacencyTest(unittest.TestCase):
+    def test_a_version_number_is_not_the_stated_count(self):
+        self.assertEqual(_stated_count("Built HTTP/1.1 API with 52 tests"), 52)
+        claim = _single("Built HTTP/1.1 API with 52 tests", _facts(52))
+        self.assertEqual(claim.claim_type, "count")
+        self.assertEqual(claim.status, "verified")
+
+    def test_a_year_is_not_the_stated_count(self):
+        self.assertIsNone(_stated_count("Built in 2026 with a unit test suite"))
+        self.assertEqual(
+            _single("Built in 2026 with a unit test suite", _facts(3)).status,
+            "unverifiable",
+        )
+
+    def test_allowed_adjacent_forms(self):
+        cases = {
+            "Wrote 61 tests": 61,
+            "tests: 27": 27,
+            "# tests 27": 27,
+            "Ran 68 tests": 68,
+            "52 passed, 0 failed": 52,
+            "Wrote 27 unit and API tests": 27,
+        }
+        for text, expected in cases.items():
+            self.assertEqual(_stated_count(text), expected, text)
+
+    def test_percent_version_and_bare_numbers_are_rejected(self):
+        for text in (
+            "100% unit test coverage",
+            "95 percent coverage from unit tests",
+            "Improved latency 3.12x in the test harness",
+            "Built in 1999 with tests",
+        ):
+            self.assertIsNone(_stated_count(text), text)
+
+
+class FailedBuildContradictionTest(unittest.TestCase):
+    def test_a_failed_build_contradicts_any_tests_pass_claim(self):
+        for text in (
+            "All tests pass.",
+            "Tests pass in CI.",
+            "Wrote 52 tests and all tests pass.",
+            "The suite passes in CI.",
+        ):
+            facts = _facts(52, build_status="failure")
+            claim = _single(text, facts)
+            self.assertEqual(claim.status, "contradicted", text)
+
+    def test_a_failed_build_does_not_contradict_a_plain_count(self):
+        claim = _single("Wrote 52 unit tests.", _facts(52, build_status="failure"))
+        self.assertEqual(claim.status, "verified")
+
+
+class CompoundTechnologyClaimTest(unittest.TestCase):
+    def _facts(self):
+        return _facts(
+            0,
+            languages={"python": 4, "javascript": 2},
+            imports=["import os"],
+            build_files=[],
+            language_file={"python": "app.py", "javascript": "web/app.js"},
+            file_lines={"app.py": 30, "web/app.js": 20},
+        )
+
+    def test_a_scope_word_duration_or_absence_keeps_a_technology_claim_unverifiable(self):
+        for text in (
+            "Built the complete backend of a canteen ordering system in plain Java with no "
+            "external libraries: menu, orders, wallet payments and a REST API.",
+            "Built a task board from scratch over three months, with a Node.js "
+            "REST API and a plain JavaScript front end, using no frameworks or libraries.",
+            "Built a 2D canvas game in plain JavaScript with no libraries, no build step and "
+            "no image files.",
+        ):
+            claim = _single(text, self._facts())
+            self.assertEqual(claim.claim_type, "technology", text)
+            self.assertEqual(claim.status, "unverifiable", text)
+
+    def test_typescript_and_c_are_technologies(self):
+        facts = _facts(
+            0,
+            languages={"typescript": 3},
+            imports=[], build_files=[],
+            language_file={"typescript": "web/app.ts", "c": "src/core.c"},
+            file_lines={"web/app.ts": 20, "src/core.c": 15},
+        )
+        for text, expected in (
+            ("Built the front end in plain TypeScript.", "typescript"),
+            ("Wrote a C parser using only the standard library.", "c"),
+        ):
+            claim = _single(text, facts)
+            self.assertEqual(claim.claim_type, "technology", text)
+            self.assertEqual(claim.status, "verified", text)
+            self.assertIn(expected, claim.check)
+
+    def test_c_does_not_match_inside_c_plus_plus(self):
+        facts = _facts(
+            0,
+            languages={"cpp": 2},
+            imports=[], build_files=[],
+            language_file={"cpp": "src/main.cpp"},
+            file_lines={"src/main.cpp": 20},
+        )
+        claim = _single("Built a C++ engine in plain C++.", facts)
+        self.assertEqual(claim.claim_type, "technology")
+        self.assertIn("cpp", claim.check)
+        self.assertNotIn(",c", claim.check)
+
+    def test_hard_coded_anchors_verify_a_pure_technology_claim(self):
+        facts = _facts(
+            0,
+            languages={"python": 2},
+            imports=["import sqlite3", "import docker"],
+            build_files=["Dockerfile", "schema.sql", "web/index.html", "web/style.css"],
+            language_file={"python": "app.py"},
+            file_lines={
+                "app.py": 20,
+                "schema.sql": 10,
+                "web/index.html": 8,
+                "web/style.css": 6,
+                "Dockerfile": 5,
+            },
+        )
+        for text, needle in (
+            ("Stores data in SQLite.", "sqlite"),
+            ("Ships in Docker.", "docker"),
+            ("Serves HTML and CSS.", "html"),
+            ("Uses SQL.", "sql"),
+        ):
+            claim = _single(text, facts)
+            self.assertEqual(claim.status, "verified", text)
+            self.assertIn(needle, claim.check, text)
+
+
+class ExtractClaimsWithoutFactsTest(unittest.TestCase):
+    def test_only_the_project_is_enough(self):
+        project = types.SimpleNamespace(
+            name="Example",
+            bullets=["- Wrote 61 unit tests.", "- Built a Python tool."],
+        )
+        claims = extract_claims(project)
+        self.assertEqual(len(claims), 2)
+        self.assertTrue(all(claim.status == "unverifiable" for claim in claims))
 
 
 if __name__ == "__main__":

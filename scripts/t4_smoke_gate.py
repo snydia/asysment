@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -82,6 +83,100 @@ def _nvidia_used_gib():
     return max(values) if values else None
 
 
+class _VramSampler(object):
+    """Poll ``nvidia-smi`` in a background thread and keep the peak reading."""
+
+    def __init__(self, interval=0.05):
+        self.interval = interval
+        self.peak = None
+        self._stop = threading.Event()
+        self._thread = None
+
+    def __enter__(self):
+        self._thread = threading.Thread(target=self._run, name="t4-vram", daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+        return False
+
+    def _run(self):
+        while not self._stop.is_set():
+            value = _nvidia_used_gib()
+            if value is not None and (self.peak is None or value > self.peak):
+                self.peak = value
+            self._stop.wait(self.interval)
+
+
+def _static_prefix():
+    """A deterministic static prefix of roughly 4,096 tokens.
+
+    A tiny six-token prompt cannot measure prefill throughput or prefix reuse;
+    this prefix is long enough that the measurement is meaningful.
+    """
+    sentence = "the quick brown fox jumps over the lazy dog"
+    return " ".join([sentence] * 456) + " "
+
+
+def _timings_from_response(response):
+    timings = response.get("timings") or {}
+    return (
+        timings.get("prompt_per_second"),
+        timings.get("predicted_per_second"),
+        timings.get("prompt_ms"),
+    )
+
+
+def _timings_from_eval(model, prefix, decode_tokens=8):
+    """Explicit timings from ``Llama.eval`` and token counters.
+
+    Used only when the response carries no ``timings`` dict.  Returns
+    ``(prefill_per_second, decode_per_second, prefill_ms)`` or ``None`` when
+    even the explicit path is unavailable.
+    """
+    try:
+        tokens = model.tokenize(prefix.encode("utf-8"))
+        if not tokens:
+            return None
+        began = time.monotonic()
+        model.eval(tokens)
+        prefill_seconds = time.monotonic() - began
+        if prefill_seconds <= 0:
+            return None
+        prefill = len(tokens) / prefill_seconds
+        single = tokens[-1:]
+        began = time.monotonic()
+        for _ in range(decode_tokens):
+            model.eval(single)
+        decode_seconds = time.monotonic() - began
+        decode = (decode_tokens / decode_seconds) if decode_seconds > 0 else None
+        return prefill, decode, prefill_seconds * 1000.0
+    except Exception:
+        return None
+
+
+def _one_call(model, prefix):
+    response = model.create_completion(
+        prefix + "Return the single word ready.",
+        max_tokens=16,
+        temperature=0.0,
+        top_k=1,
+        seed=0,
+    )
+    text = response["choices"][0]["text"]
+    prefill, decode, prompt_ms = _timings_from_response(response)
+    if prefill is None or decode is None:
+        explicit = _timings_from_eval(model, prefix)
+        if explicit is not None:
+            prefill = prefill if prefill is not None else explicit[0]
+            decode = decode if decode is not None else explicit[1]
+            prompt_ms = prompt_ms if prompt_ms is not None else explicit[2]
+    return text, prefill, decode, prompt_ms
+
+
 def _run_mock():
     values = dict(MOCK)
     ok = all(_passes(name, values[name]) for name, _label, _limit in GATES)
@@ -105,52 +200,42 @@ def _run_llama(lock_path, model_path):
         return None, False, "no GGUF model file is available"
     if not llama_cpp.llama_supports_gpu_offload():
         return None, False, "CUDA is not visible to llama-cpp-python"
-    runtime = dict(config.MODEL_RUNTIME)
+    runtime = (lock.get("runtime") or {}) or dict(config.MODEL_RUNTIME)
     began = time.monotonic()
     try:
         model = llama_cpp.Llama(
             model_path=path,
-            n_ctx=runtime["n_ctx"],
-            n_batch=runtime["n_batch"],
-            n_ubatch=runtime["n_ubatch"],
-            n_gpu_layers=runtime["n_gpu_layers"],
-            flash_attn=runtime["flash_attn"],
+            n_ctx=runtime.get("n_ctx", 16384),
+            n_batch=runtime.get("n_batch", 512),
+            n_ubatch=runtime.get("n_ubatch", 512),
+            n_gpu_layers=runtime.get("n_gpu_layers", -1),
+            flash_attn=runtime.get("flash_attn", True),
             verbose=False,
         )
     except Exception as exc:
         return None, False, "model load failed: %s" % (exc,)
     load_seconds = time.monotonic() - began
-    prompt = "Return the single word ready."
-    texts = []
-    timings = []
+    prefix = _static_prefix()
     try:
-        for _ in range(2):
-            response = model.create_completion(
-                prompt,
-                max_tokens=16,
-                temperature=0.0,
-                top_k=1,
-                seed=0,
-            )
-            texts.append(response["choices"][0]["text"])
-            timings.append(response.get("timings") or {})
+        first_text, first_prefill, first_decode, first_ms = _one_call(model, prefix)
+        # Peak VRAM is measured during the second identical call only.
+        with _VramSampler() as sampler:
+            second_text, second_prefill, second_decode, second_ms = _one_call(model, prefix)
+        vram = sampler.peak
     except Exception as exc:
         return None, False, "generation failed: %s" % (exc,)
-    vram = _nvidia_used_gib()
-    first = timings[0]
-    second = timings[1]
-    prefill = second.get("prompt_per_second") or first.get("prompt_per_second")
-    decode = second.get("predicted_per_second") or first.get("predicted_per_second")
-    first_ms = first.get("prompt_ms") or 0.0
-    second_ms = second.get("prompt_ms")
-    ratio = (second_ms / first_ms) if first_ms and second_ms is not None else None
+    prefill = second_prefill
+    decode = second_decode
+    ratio = None
+    if first_ms and second_ms is not None:
+        ratio = second_ms / first_ms
     values = {
         "cuda_visible": 1,
         "load_seconds": load_seconds,
         "prefill_tokens_per_second": prefill,
         "decode_tokens_per_second": decode,
         "peak_vram_gib": vram,
-        "identical_greedy": 1 if texts[0] == texts[1] else 0,
+        "identical_greedy": 1 if first_text == second_text else 0,
         "prefix_reuse_ratio": ratio,
     }
     ok = all(

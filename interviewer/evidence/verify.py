@@ -29,6 +29,16 @@ def _has_answer(items):
     return "answer" in _types(items)
 
 
+def _supported(items, answered):
+    """A decided verdict or level needs repository evidence, plus an answer
+    once any answer has been recorded (parity with ``harness/validate.py``)."""
+    if not items or not _has_repository(items):
+        return False
+    if answered and not _has_answer(items):
+        return False
+    return True
+
+
 def _resolve(items, store, where, downgrades):
     if not isinstance(items, list):
         return []
@@ -140,7 +150,7 @@ def verify_reply(kind, reply, store, turns=None):
     elif kind == "report":
         data["evidence"] = _resolve(data.get("evidence") or [], store, "report", downgrades)
         if data.get("verdict") != "Inconclusive":
-            if not data["evidence"] or (answered and not _has_answer(data["evidence"])):
+            if not _supported(data["evidence"], answered):
                 data["verdict"] = "Inconclusive"
                 downgrades.append(
                     {"where": "report", "message": "downgraded verdict to Inconclusive"}
@@ -153,9 +163,7 @@ def verify_reply(kind, reply, store, turns=None):
                 project.get("evidence") or [], store, where, downgrades
             )
             if project.get("verdict") != "Inconclusive":
-                if not project["evidence"] or (
-                    answered and not _has_answer(project["evidence"])
-                ):
+                if not _supported(project["evidence"], answered):
                     project["verdict"] = "Inconclusive"
                     downgrades.append(
                         {"where": where, "message": "downgraded project verdict to Inconclusive"}
@@ -171,9 +179,7 @@ def verify_reply(kind, reply, store, turns=None):
                     skill.get("evidence") or [], store, where, downgrades
                 )
                 if skill.get("level") is not None:
-                    if not skill["evidence"] or (
-                        answered and not _has_answer(skill["evidence"])
-                    ):
+                    if not _supported(skill["evidence"], answered):
                         skill["level"] = None
                         downgrades.append({"where": where, "message": "downgraded level to null"})
         for entry_index, entry in enumerate(data.get("job_fit") or []):
@@ -184,9 +190,7 @@ def verify_reply(kind, reply, store, turns=None):
                 entry.get("evidence") or [], store, where, downgrades
             )
             if entry.get("level") is not None:
-                if not entry["evidence"] or (
-                    answered and not _has_answer(entry["evidence"])
-                ):
+                if not _supported(entry["evidence"], answered):
                     entry["level"] = None
                     downgrades.append({"where": where, "message": "downgraded level to null"})
     elif kind == "ranking":

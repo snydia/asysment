@@ -220,6 +220,30 @@ CONSTANTS = (
     _add("Count tolerance pass", "count_tolerance_pass", 0.10, "DESIGN section 4.6 step 2"),
     _add("Count tolerance contradict", "count_tolerance_contradict", 0.50, "DESIGN section 4.6 step 2"),
     _add(
+        "Resume keyword minimum characters",
+        "resume_keyword_min_chars",
+        3,
+        "DESIGN section 4.8: a resume keyword must be longer than this to count",
+    ),
+    _add(
+        "Resume keyword hit minimum",
+        "resume_keyword_hits",
+        2,
+        "DESIGN section 4.8: two matching requirement words mark resume coverage",
+    ),
+    _add(
+        "Resume keyword word cap",
+        "resume_keyword_max_words",
+        12,
+        "Formatting limit: only the first requirement words are compared with the resume",
+    ),
+    _add(
+        "Relevance token minimum characters",
+        "relevance_token_min_chars",
+        4,
+        "DESIGN section 4.8: keyword-overlap tokens must be longer than this",
+    ),
+    _add(
         "Overview README length",
         "overview_readme_chars",
         200,

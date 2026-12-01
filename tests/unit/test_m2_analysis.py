@@ -169,6 +169,13 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(features.file_count, 25)
         self.assertEqual(features.latest_commit, self.repo.head())
 
+    def test_medium_name_only_identity_counts_line_share(self):
+        identity = IdentityMatch("medium", names=("Rimjhim Hazarika",))
+        features = analyze_history(self.repo, identity)
+        self.assertTrue(features.ok)
+        self.assertGreater(features.line_share, 0.0)
+        self.assertEqual(features.candidate_commits, 8)
+
     def test_a_git_failure_returns_neutral_features(self):
         features = analyze_history(GitRepo("/nonexistent/m2-path"), IdentityMatch("unknown"))
         self.assertFalse(features.ok)
@@ -247,6 +254,73 @@ class AstIndexTest(unittest.TestCase):
         index = ast_index.index_repo(repo)
         self.assertEqual(index.files, ("src/keep.py",))
         self.assertEqual([symbol.name for symbol in index.symbols], ["keep"])
+
+    def test_excluded_directories_match_whole_path_segments(self):
+        repo = _FakeRepo(
+            {
+                "distribution/a.py": b"def a():\n    return 1\n",
+                "rebuild/b.py": b"def b():\n    return 1\n",
+                "src/build/c.py": b"def c():\n    return 1\n",
+                "node_modules/pkg/d.py": b"def d():\n    return 1\n",
+                "vendor/e.py": b"def e():\n    return 1\n",
+                "node_modules_helper/f.js": b"function f() {}\n",
+                "src/keep.py": b"def keep():\n    return 1\n",
+            }
+        )
+        index = ast_index.index_repo(repo)
+        self.assertEqual(
+            index.files,
+            (
+                "distribution/a.py",
+                "node_modules_helper/f.js",
+                "rebuild/b.py",
+                "src/keep.py",
+            ),
+        )
+
+    def test_cpp_test_macros_are_detected(self):
+        repo = _FakeRepo(
+            {
+                "t.cpp": (
+                    b"#include <stdio.h>\n"
+                    b"TEST(suite, case1) { }\n"
+                    b"TEST_F(Fixture, case2) { }\n"
+                )
+            }
+        )
+        index = ast_index.index_repo(repo)
+        tests = [(test.path, test.name, test.line) for test in index.tests]
+        self.assertEqual(tests, [("t.cpp", "TEST", 2), ("t.cpp", "TEST", 3)])
+
+    def test_tsx_uses_the_tsx_grammar(self):
+        repo = _FakeRepo(
+            {
+                "app.tsx": (
+                    b"export function App() {\n"
+                    b"  return <div className=\"x\">hi</div>;\n"
+                    b"}\n"
+                    b"test('renders', () => {});\n"
+                )
+            }
+        )
+        index = ast_index.index_repo(repo)
+        self.assertFalse(index.errors)
+        self.assertIn(("app.tsx", "test"), [(test.path, test.name) for test in index.tests])
+
+    def test_java_line_and_block_comments_are_counted(self):
+        repo = _FakeRepo(
+            {
+                "C.java": (
+                    b"// line comment\n"
+                    b"/* block\n"
+                    b"   comment */\n"
+                    b"public class C { }\n"
+                )
+            }
+        )
+        index = ast_index.index_repo(repo)
+        spans = [(path, start, end) for path, start, end in index.comment_spans if path == "C.java"]
+        self.assertEqual(spans, [("C.java", 1, 1), ("C.java", 2, 3)])
 
     def test_line_outline_fallback_when_no_grammar_is_available(self):
         files = {

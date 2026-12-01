@@ -7,9 +7,40 @@ from ``main``, and quotes copied from the raw source after whitespace
 normalization.
 """
 
+import re
+
 from ..analysis.gitrepo import GitRepo
 from ..evidence.model import Evidence
 from ..util.text import normalize_ws
+
+_COMMIT_IDS = re.compile(r"[0-9a-f]{7,40}")
+_MAX_PATH_BYTES = 4096
+
+
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def path_problem(path):
+    """Reject the paths ``harness/reference.py`` rejects (same rules)."""
+    if not isinstance(path, str):
+        return "it is not text"
+    try:
+        encoded = path.encode("utf-8")
+    except UnicodeError:
+        return "it is not valid Unicode text"
+    if len(encoded) > _MAX_PATH_BYTES:
+        return "it is longer than %d bytes" % _MAX_PATH_BYTES
+    if "\0" in path:
+        return "it must not contain a NUL character"
+    if path.startswith("/"):
+        return "it must be relative to the repository root, without a leading /"
+    for segment in path.split("/"):
+        if segment == "":
+            return "it must not contain an empty segment (a doubled or trailing /)"
+        if segment in (".", ".."):
+            return 'it must not contain a "." or ".." segment'
+    return None
 
 
 class EvidenceError(Exception):
@@ -43,11 +74,16 @@ class EvidenceStore(object):
     def code_span(self, repo, path, start_line, end_line):
         if not isinstance(path, str) or not path:
             raise EvidenceError("a code evidence object needs a path")
+        reason = path_problem(path)
+        if reason is not None:
+            raise EvidenceError("the path %r cannot be used: %s" % (path, reason))
+        if not _is_int(start_line) or not _is_int(end_line):
+            raise EvidenceError("a code evidence object needs integer line numbers")
         entry = self._entries_of(repo).get(path)
         if entry is None or not entry.regular:
             raise EvidenceError("the file %r is not a regular file on main" % (path,))
-        start = int(start_line)
-        end = int(end_line)
+        start = start_line
+        end = end_line
         if start < 1 or end < start:
             raise EvidenceError("the line range %d..%d is not valid" % (start, end))
         count = self._repo(repo).line_count(path)
@@ -62,6 +98,10 @@ class EvidenceStore(object):
         )
 
     def commit(self, repo, sha):
+        if not isinstance(sha, str) or _COMMIT_IDS.fullmatch(sha) is None:
+            raise EvidenceError(
+                "the commit %r is not 7 to 40 lowercase hexadecimal characters" % (sha,)
+            )
         full = self._repo(repo).resolves(sha)
         if full is None:
             raise EvidenceError("the commit %r does not resolve on main of %r" % (sha, repo))
@@ -91,10 +131,9 @@ class EvidenceStore(object):
         return Evidence(kind="job_description", quote=quote)
 
     def answer(self, turn, quote):
-        try:
-            slot = int(turn)
-        except (TypeError, ValueError):
+        if not _is_int(turn):
             raise EvidenceError("the answer turn is not an integer")
+        slot = turn
         raw = self.answers.get(slot)
         if not isinstance(raw, str) or normalize_ws(raw) == "":
             raise EvidenceError("the answer of turn %d is empty or not recorded" % (slot,))

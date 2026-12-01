@@ -52,9 +52,12 @@ def _dispatch(copilot, method, params):
 
 
 def main():
+    # Keep the original stdout as a private dup for replies, then point every
+    # other writer (including the module-level ``sys.stdout``) at stderr.
     reply_fd = os.dup(1)
     os.dup2(2, 1)
-    sys.stdout = os.fdopen(reply_fd, "w", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr
+    reply = os.fdopen(reply_fd, "w", encoding="utf-8", buffering=1)
     copilot = Copilot()
     try:
         for line in sys.stdin:
@@ -63,16 +66,16 @@ def main():
             try:
                 request = json.loads(line)
             except ValueError:
-                reply = {"error": {"message": "the request is not JSON"}}
+                payload = {"error": {"message": "the request is not JSON"}}
             else:
                 method = request.get("method") if isinstance(request, dict) else None
                 params = request.get("params") if isinstance(request, dict) else None
-                reply = _dispatch(copilot, method, params if isinstance(params, dict) else {})
-            sys.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
+                payload = _dispatch(copilot, method, params if isinstance(params, dict) else {})
+            reply.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            reply.flush()
     finally:
         try:
-            sys.stdout.flush()
+            reply.flush()
         except Exception:
             pass
     os._exit(0)

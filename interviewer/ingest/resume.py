@@ -17,6 +17,7 @@ _BARE_LINK = re.compile(r"\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:/[^\s<>()]*)?")
 _BULLET = re.compile(r"[ \t]*[-*\u2022][ \t]+(\S.*)")
 _SECTION = re.compile(r"^[A-Z][A-Z0-9 /&()-]{2,}$")
 _TITLE_END = re.compile(r"\s+[-|\u2013\u2014]+(?:\s+|$)")
+_TRAILING_DATES = re.compile(r"\s*\([^)]*(?:19|20)\d{2}[^)]*\)\s*$")
 
 
 @dataclass(frozen=True)
@@ -61,7 +62,10 @@ def _handle_from_link(link):
 
 def _project_name(heading):
     cleaned = heading.strip()
-    piece = _TITLE_END.split(cleaned)[0]
+    # Drop a trailing "(Jan 2026 - Mar 2026)" group before splitting, so a date
+    # range inside the parentheses is not mistaken for the title separator.
+    without_dates = _TRAILING_DATES.sub("", cleaned)
+    piece = _TITLE_END.split(without_dates)[0]
     return piece.strip(" \t:(") or cleaned
 
 

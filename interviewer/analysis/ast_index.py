@@ -22,7 +22,7 @@ _EXTENSION_LANGUAGE = {
     ".mjs": "javascript",
     ".cjs": "javascript",
     ".ts": "typescript",
-    ".tsx": "typescript",
+    ".tsx": "tsx",
     ".java": "java",
     ".c": "cpp",
     ".h": "cpp",
@@ -34,7 +34,7 @@ _EXTENSION_LANGUAGE = {
     ".hxx": "cpp",
 }
 
-_EXCLUDED_DIRS = ("node_modules/", "dist/", "build/", "target/", ".git/", "vendor/")
+_EXCLUDED_SEGMENTS = ("node_modules", "dist", "build", "target", ".git", "vendor")
 _EXCLUDED_SUFFIXES = (".min.js", ".lock", "package-lock.json", "yarn.lock", "poetry.lock")
 _BRANCH_TYPES = (
     "if_statement",
@@ -64,9 +64,12 @@ _IMPORT_LINE = re.compile(r"^[ \t]*(?:import|from|using|#include|require|package
 
 
 def _excluded(path):
-    lowered = path.lower()
-    if any(segment in lowered for segment in _EXCLUDED_DIRS):
+    # Match a directory by whole path segment, so "distribution/x.py" or a file
+    # named "rebuild.py" is not excluded.
+    segments = path.lower().split("/")[:-1]
+    if any(segment in _EXCLUDED_SEGMENTS for segment in segments):
         return True
+    lowered = path.lower()
     if any(lowered.endswith(suffix) for suffix in _EXCLUDED_SUFFIXES):
         return True
     return False
@@ -98,14 +101,13 @@ def _grammar(language):
 
             value = grammar.language()
         elif language == "typescript":
-            try:
-                import tree_sitter_typescript as grammar
+            import tree_sitter_typescript as grammar
 
-                value = grammar.language_typescript()
-            except Exception:
-                import tree_sitter_javascript as grammar
+            value = grammar.language_typescript()
+        elif language == "tsx":
+            import tree_sitter_typescript as grammar
 
-                value = grammar.language()
+            value = grammar.language_tsx()
         elif language == "java":
             import tree_sitter_java as grammar
 
@@ -184,7 +186,7 @@ def _symbols_from_tree(source, root, path, language):
                 kind = "function"
             elif node.type == "class_definition":
                 kind = "class"
-        elif language in ("javascript", "typescript"):
+        elif language in ("javascript", "typescript", "tsx"):
             if node.type in ("function_declaration", "generator_function_declaration"):
                 kind = "function"
             elif node.type == "method_definition":
@@ -226,6 +228,7 @@ def _imports_from_tree(source, root, path, language):
         "python": ("import_statement", "import_from_statement"),
         "javascript": ("import_statement",),
         "typescript": ("import_statement",),
+        "tsx": ("import_statement",),
         "java": ("import_declaration",),
         "cpp": ("preproc_include",),
     }.get(language, ())
@@ -233,7 +236,7 @@ def _imports_from_tree(source, root, path, language):
         if node.type in wanted:
             text = _text(source, node).strip().split("\n")[0]
             imports.append(ImportFact(module=text[:200], path=path, line=node.start_point[0] + 1))
-        elif language in ("javascript", "typescript") and node.type == "call_expression":
+        elif language in ("javascript", "typescript", "tsx") and node.type == "call_expression":
             function = node.child_by_field_name("function")
             if function is not None and _text(source, function).strip() == "require":
                 text = _text(source, node).strip().split("\n")[0]
@@ -249,7 +252,7 @@ def _tests_from_tree(source, root, path, language):
                 name = _node_name(source, node)
                 if name.startswith("test"):
                     tests.append(TestCase(name=name, path=path, line=node.start_point[0] + 1))
-    elif language in ("javascript", "typescript"):
+    elif language in ("javascript", "typescript", "tsx"):
         for node in _walk(root):
             if node.type != "call_expression":
                 continue
@@ -271,6 +274,12 @@ def _tests_from_tree(source, root, path, language):
     elif language == "cpp":
         for node in _walk(root):
             if node.type == "function_definition":
+                # GoogleTest writes a case as a macro, and tree-sitter-cpp
+                # parses TEST(...) / TEST_F(...) as a function definition.
+                header = _text(source, node).split("{", 1)[0].strip()
+                if re.match(r"(?:TEST|TEST_F)\s*\(", header):
+                    tests.append(TestCase(name="TEST", path=path, line=node.start_point[0] + 1))
+                    continue
                 name = _node_name(source, node)
                 if name.startswith("test"):
                     tests.append(TestCase(name=name, path=path, line=node.start_point[0] + 1))
@@ -289,10 +298,13 @@ def _branches(root):
     return count
 
 
+_COMMENT_TYPES = ("comment", "line_comment", "block_comment")
+
+
 def _comments(source, root, path):
     spans = []
     for node in _walk(root):
-        if node.type == "comment":
+        if node.type in _COMMENT_TYPES:
             spans.append((path, node.start_point[0] + 1, node.end_point[0] + 1))
     return spans
 
@@ -322,7 +334,7 @@ def _fallback(text, path, language):
             match = _PY_CLASS.match(stripped)
             if match:
                 symbols.append(Symbol(match.group(1), "class", index, index, path))
-        elif language in ("javascript", "typescript"):
+        elif language in ("javascript", "typescript", "tsx"):
             match = _JS_FUNC.match(stripped)
             if match:
                 symbols.append(Symbol(match.group(1), "function", index, index, path))
@@ -370,6 +382,9 @@ def index_repo(repo):
     worst_ratio = 0.0
     language_counts = {}
     for entry in entries:
+        size = getattr(entry, "size", None)
+        if size is not None and size > MAX_FILE_BYTES:
+            continue
         data = repo.show(entry.path)
         if data is None or len(data) > MAX_FILE_BYTES:
             continue

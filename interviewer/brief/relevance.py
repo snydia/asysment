@@ -11,7 +11,14 @@ from dataclasses import dataclass
 from typing import Tuple
 
 from ..analysis.detectors import requirement_hits
+from ..heuristics import constant_value
 from ..util.text import normalize_ws
+
+# Every reply-affecting threshold is read from the registry (DESIGN 6.4).
+_KEYWORD_MIN_CHARS = constant_value("resume_keyword_min_chars", 3)
+_KEYWORD_MIN_HITS = constant_value("resume_keyword_hits", 2)
+_KEYWORD_MAX_WORDS = constant_value("resume_keyword_max_words", 12)
+_TOKEN_MIN_CHARS = constant_value("relevance_token_min_chars", 4)
 
 
 @dataclass(frozen=True)
@@ -24,11 +31,15 @@ class RelevanceScore(object):
 
 def _resume_hits(section_text, requirement):
     lowered = normalize_ws(section_text).lower()
-    words = [word for word in normalize_ws(requirement.text).lower().split(" ") if len(word) > 3]
+    words = [
+        word
+        for word in normalize_ws(requirement.text).lower().split(" ")
+        if len(word) > _KEYWORD_MIN_CHARS
+    ]
     if not words:
         return False
-    hits = sum(1 for word in words[:12] if word in lowered)
-    return hits >= 2
+    hits = sum(1 for word in words[:_KEYWORD_MAX_WORDS] if word in lowered)
+    return hits >= _KEYWORD_MIN_HITS
 
 
 def score(name, section_text, requirements, facts, has_repo, resume_order, history=None):
@@ -51,7 +62,11 @@ def score(name, section_text, requirements, facts, has_repo, resume_order, histo
             elif requirement.priority == "nice":
                 nice += 1
         lowered = normalize_ws(section_text).lower()
-        tokens = [token for token in normalize_ws(requirement.text).lower().split(" ") if len(token) > 4]
+        tokens = [
+            token
+            for token in normalize_ws(requirement.text).lower().split(" ")
+            if len(token) > _TOKEN_MIN_CHARS
+        ]
         keyword += sum(1 for token in set(tokens) if token in lowered)
     key = (-must, -nice, -keyword, resume_order)
     return RelevanceScore(must_coverage=must, nice_coverage=nice, keyword_score=keyword, key=key)

@@ -56,11 +56,15 @@ def find_quote(raw, quote):
     index = raw.find(quote)
     if index >= 0:
         return Span(index, index + len(quote))
-    wanted = normalize_ws(quote)
-    if wanted == "":
+    tokens = quote.split()
+    if not tokens:
         return None
-    pattern = _SPACE_RUN.sub(r"[ \t\r\n]+", re.escape(wanted))
-    match = re.search(pattern, _SPACE_RUN.sub(" ", raw))
+    # ``re.escape("Line one")`` escapes the space, and then collapsing the
+    # escaped text corrupts the pattern.  Join independently escaped tokens
+    # with an explicit whitespace class so a whitespace-only difference still
+    # matches, and map the match straight back to the raw text.
+    pattern = r"[ \t\r\n]+".join(re.escape(token) for token in tokens)
+    match = re.search(pattern, raw)
     if match is None:
         return None
-    return Span(0, len(raw))
+    return Span(match.start(), match.end())

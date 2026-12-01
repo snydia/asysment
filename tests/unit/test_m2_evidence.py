@@ -108,6 +108,42 @@ class EvidenceStoreRejectTest(_StoreMixin, unittest.TestCase):
         self.assertRejected(lambda: self.store.resolve(None), "not an object")
         self.assertRejected(lambda: self.store.resolve({"type": "mystery"}), "unknown evidence type")
 
+    def test_code_span_requires_real_integer_line_numbers(self):
+        for start, end in (
+            (True, 2),
+            (1, False),
+            ("1", 2),
+            (1, "2"),
+            (1.0, 2),
+        ):
+            self.assertRejected(
+                lambda start=start, end=end: self.store.code_span(
+                    "notes-tool", "README.md", start, end
+                ),
+                "integer line numbers",
+            )
+
+    def test_commit_requires_a_lowercase_hex_id(self):
+        for commit in ("ABCDEF0", "abc", "0" * 41, "zzzzzzz", "", None):
+            self.assertRejected(
+                lambda commit=commit: self.store.commit("campus-eats", commit),
+                "lowercase hexadecimal",
+            )
+
+    def test_code_span_rejects_paths_the_harness_rejects(self):
+        for path in ("../elsewhere.py", "/etc/passwd", "a//b.py", "a/./b.py", "a/../b.py", "a/"):
+            self.assertRejected(
+                lambda path=path: self.store.code_span("notes-tool", path, 1, 1),
+                "cannot be used",
+            )
+
+    def test_answer_turn_must_be_a_real_integer(self):
+        for turn in (True, "1", 1.0):
+            self.assertRejected(
+                lambda turn=turn: self.store.answer(turn, "anything"),
+                "not an integer",
+            )
+
 
 class VerifierTest(_StoreMixin, unittest.TestCase):
     def _brief(self):
@@ -302,6 +338,22 @@ class PublicVerifierCliTest(unittest.TestCase):
                 verified = json.load(handle)
         self.assertEqual(verified["projects"][0]["claims"][0]["status"], "verified")
         self.assertEqual(len(verified["projects"][0]["statements"]), 2)
+
+    def test_reference_store_matches_the_harness_rejections(self):
+        from evidence_verifier import ReferenceStore
+
+        store = ReferenceStore(self.run_dir)
+        bad = [
+            {"type": "code", "repo": "selfchat", "path": "README.md", "start_line": True, "end_line": 2},
+            {"type": "code", "repo": "selfchat", "path": "README.md", "start_line": "1", "end_line": 2},
+            {"type": "code", "repo": "selfchat", "path": "../escape.py", "start_line": 1, "end_line": 2},
+            {"type": "commit", "repo": "selfchat", "commit": "ABCDEF0"},
+            {"type": "answer", "turn": True, "quote": "x"},
+        ]
+        for value in bad:
+            with self.subTest(value=value):
+                with self.assertRaises(EvidenceError):
+                    store.resolve(value)
 
     def test_cli_rejects_a_tampered_commit_and_drops_the_claim(self):
         bad = json.loads(json.dumps(self.reply))

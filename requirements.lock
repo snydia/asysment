@@ -2,7 +2,11 @@
 # Hashes come from `python3 -m pip download` plus `python3 -m pip hash` for the
 # tree-sitter wheels and from the PyPI JSON API for the llama-cpp-python sdist.
 # The llama package needs a CUDA toolchain at install time; the project uses a
-# lazy import and runs in template mode without it.
+# lazy import and runs in template mode without it, so a machine without CUDA
+# can skip the llama-cpp-python block and its transitive pins below.
+#
+# Transitive llama-cpp-python runtime pins (selftest: every hash below was read
+# from the PyPI JSON API for that exact version).
 tree-sitter==0.23.2 \
     --hash=sha256:f342c925290dd4e20ecd5787ef7ae8749981597ab364783a1eb73173efe65226
 tree-sitter-python==0.23.6 \
@@ -17,3 +21,13 @@ tree-sitter-cpp==0.23.4 \
     --hash=sha256:773d2cafc08bbc0f998687fa33f42f378c1a371cdb582870c4d13abb06092706
 llama-cpp-python==0.3.16 \
     --hash=sha256:34ed0f9bd9431af045bb63d9324ae620ad0536653740e9bb163a2e1fcb973be6
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+numpy==2.5.5 \
+    --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507
+diskcache==5.6.3 \
+    --hash=sha256:5e31b2d5fbad117cc363ebaf6b689474db18a1f6438bc82358b024abd4c2ca19
+jinja2==3.1.6 \
+    --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
+MarkupSafe==3.0.4 \
+    --hash=sha256:8e124f974786f831d6043728e38296969d3579db8896fe004682f5758e613581

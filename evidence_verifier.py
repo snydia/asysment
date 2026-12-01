@@ -9,7 +9,7 @@ import json
 import os
 import sys
 
-from interviewer.evidence.store import EvidenceError
+from interviewer.evidence.store import EvidenceError, path_problem
 from interviewer.evidence.verify import verify_reply
 from interviewer.util.text import normalize_ws
 
@@ -33,13 +33,17 @@ class ReferenceStore(object):
         if kind == "code":
             repo = value.get("repo")
             path = value.get("path")
-            try:
-                start = int(value.get("start_line"))
-                end = int(value.get("end_line"))
-            except (TypeError, ValueError):
+            start = value.get("start_line")
+            end = value.get("end_line")
+            if not isinstance(start, int) or isinstance(start, bool) or not isinstance(
+                end, int
+            ) or isinstance(end, bool):
                 raise EvidenceError("a code evidence object needs integer line numbers")
             if not isinstance(path, str) or not path:
                 raise EvidenceError("a code evidence object needs a path")
+            reason = path_problem(path)
+            if reason is not None:
+                raise EvidenceError("the path %r cannot be used: %s" % (path, reason))
             try:
                 count, problem = self.reference.line_count(repo, path)
             except Exception as exc:
@@ -50,10 +54,14 @@ class ReferenceStore(object):
                 raise EvidenceError("the line range does not fit the file")
             return value
         if kind == "commit":
+            from harness.reference import is_commit_id
+
             repo = value.get("repo")
             commit = value.get("commit")
-            if not isinstance(commit, str) or not commit:
-                raise EvidenceError("a commit evidence object needs a commit")
+            if not isinstance(commit, str) or not is_commit_id(commit):
+                raise EvidenceError(
+                    "a commit evidence object needs a 7 to 40 character lowercase hex id"
+                )
             try:
                 problem = self.reference.commit_problem(repo, commit)
             except Exception as exc:
@@ -86,9 +94,8 @@ class ReferenceStore(object):
                 raise EvidenceError("the job-description quote was not found")
             return value
         if kind == "answer":
-            try:
-                turn = int(value.get("turn"))
-            except (TypeError, ValueError):
+            turn = value.get("turn")
+            if not isinstance(turn, int) or isinstance(turn, bool):
                 raise EvidenceError("the answer turn is not an integer")
             raw = self.answers.get(turn)
             wanted = normalize_ws(value.get("quote"))
@@ -164,8 +171,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     with open(args.file, "r", encoding="utf-8") as handle:
         reply = json.load(handle)
-    store = ReferenceStore(args.run, _answers_from_transcript(args.run))
-    verified, downgrades = KINDS[args.kind](reply, store)
+    answers = _answers_from_transcript(args.run)
+    store = ReferenceStore(args.run, answers)
+    verified, downgrades = KINDS[args.kind](reply, store, answers)
     if args.json:
         with open(args.json, "w", encoding="utf-8") as handle:
             json.dump(verified, handle, indent=1, sort_keys=True)

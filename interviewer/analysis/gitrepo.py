@@ -16,6 +16,7 @@ from ..config import GIT_TIMEOUT_SECONDS
 _BASE = (
     "git",
     "--no-pager",
+    "--no-replace-objects",
     "--literal-pathspecs",
     "-c",
     "safe.directory=*",
@@ -49,6 +50,7 @@ class Commit(object):
 class TreeEntry(object):
     mode: str
     path: str
+    size: Optional[int] = None
 
     @property
     def regular(self):
@@ -158,7 +160,9 @@ class GitRepo(object):
         return result
 
     def ls_files(self):
-        code, out = self._run(["ls-tree", "-r", "-z", "main"])
+        # ``-l`` gives the blob size, so the indexer can skip an oversized file
+        # without reading it with ``cat-file blob`` first.
+        code, out = self._run(["ls-tree", "-r", "-l", "-z", "main"])
         if code != 0:
             return []
         entries = []
@@ -173,7 +177,15 @@ class GitRepo(object):
                 path = name.decode("utf-8")
             except UnicodeDecodeError:
                 continue
-            entries.append(TreeEntry(fields[0].decode("ascii", "replace"), path))
+            size = None
+            if len(fields) >= 4:
+                try:
+                    size = int(fields[3])
+                except ValueError:
+                    size = None
+            entries.append(
+                TreeEntry(fields[0].decode("ascii", "replace"), path, size)
+            )
         return entries
 
     def show(self, path):
