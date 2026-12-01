@@ -1,14 +1,14 @@
 # Design Document: Evidence-first AI interviewer
 
-Status: Milestone 1, initial design. Companion plan: `doc/roadmap.md`. Both files use the same model, context and latency numbers.
+Status: Milestone 2 implementation; the real T4 gate still needs target hardware. Companion plan: `doc/roadmap.md`. This document distinguishes the implemented deterministic start path from the M3–M5 design still below.
 
 ## 0. Approach in brief
 
-- The system is a forensic analyst plus an adaptive interviewer. It reads the git history and code, checks resume claims, asks code-anchored questions, and writes a report that cites evidence.
-- One local model, Qwen3-8B Q4_K_M in `llama-cpp-python`, gives bounded labels in JSON. It never writes a verdict, a level or a rank.
-- Deterministic code turns labels and forensic features into verdicts through a declared log-odds model. Each threshold is a named heuristic in `heuristics.py`.
-- The same belief model selects the next question by expected information gain, and it decides when to stop.
-- A verifier checks every evidence object against committed `main` and the input files before a reply leaves the process. A decision that loses its evidence is downgraded, never upgraded.
+- The M2 path is a deterministic forensic analyst: it reads the resume, job description, build metadata, Git history and committed code, then builds an evidence-backed brief without model generation.
+- `interviewer/llm/` provides pinned `llama`, `mock` and `template` backends. `llama` is the default; its import/load runs in a background thread and falls back to `template` with a stderr message when unavailable. M2 API methods do not call `generate()`.
+- Claim statuses come only from deterministic checks: a passing check can set `verified`, a failing check can set `contradicted`, and all other cases remain `unverifiable`.
+- M2 suggestions use a deterministic code-anchored question bank. Belief updates, grading, expected-information-gain selection, calibrated verdicts and ranking remain later-milestone design, not implemented behavior.
+- The verifier resolves evidence against committed `main` and input files before replies leave the process. A decision that loses its evidence is downgraded, never upgraded.
 
 ## 1. Context and constraints
 
@@ -25,6 +25,8 @@ report()             20 s   then exit within 10 s
 rank(job_description, reports)  separate new process, 600 s, then exit within 10 s
 ```
 
+The current `copilot.py` adapter and `interviewer.api.Session` use the starter-kit names `start`, `suggest`, `asked`, `record`, `notes`, `report` and `rank`. `main()` is a stdin/stdout JSON loop; it does not parse a `--cmd` option. The adaptive loop described below is still a target design.
+
 - Each `asked` is followed by exactly one `record`. `suggest` can be followed directly by `report`.
 - `ai_only`: any stop rule returns `question: null`, and that ends the interview. `copilot`: `question: null` comes only at `asked_count == 10`, so a scripted 10-turn copilot run never ends early. After a `null`, the interviewer can still ask an own question.
 - No retry contract. An `error` reply or an exception ends the run with exit 2. The system therefore never raises and never returns `error`.
@@ -36,7 +38,7 @@ rank(job_description, reports)  separate new process, 600 s, then exit within 10
 | `code` | Committed regular file (mode 100644 or 100755) on `main`, inclusive line range | Paths come only from `git ls-tree -r main`; line ranges are clamped to the file length |
 | `commit` | One commit reachable from `main` | Always emit the full 40-hex SHA (no prefix ambiguity) |
 | `build` | Build log or run output; optional quote | Quote is copied from the raw file; run output may be absent |
-| `answer` | Already recorded non-empty answer, `turn >= 1` | Never in the brief; quote is an exact substring after whitespace normalization |
+| `answer` | Already recorded non-empty answer, `turn >= 1` | Never in the brief; quote is found in raw answer text with whitespace-flexible matching |
 | `resume`, `job_description` | `resume.txt`, the JD file | Quote copied from the raw file, not from sanitized text |
 
 Harness pairing warnings: a decided verdict, level, verified claim or statement without `code`/`commit`/`build` evidence gives a warning. After the first answer, a decided item without `answer` evidence also gives a warning. Design rule: "protocol clean" means exit 0 and zero warnings. So every decided item carries one repository evidence object and, once answers exist, one `answer` evidence object.
@@ -70,34 +72,37 @@ flowchart LR
 | Package | Responsibility | Uses LLM | Milestone |
 | --- | --- | --- | --- |
 | `copilot.py` (root) | `Copilot` class (class mode) and stdio loop (`main`) | No | M2, final in M5 |
-| `interviewer/api.py` | Seven methods, call-order checks, deadline guard, fallback dispatch | No | M2 |
-| `interviewer/ingest/` | Resume, JD, build signal loading; sanitizer with offset map | Fallback only | M2 |
+| `interviewer/api.py` | Deterministic session methods, async model-loader dispatch, evidence-checked fallbacks | No generation | M2 |
+| `interviewer/ingest/` | Resume, JD, build signal loading; resume/JD sanitizer with offset map | No | M2 |
 | `interviewer/analysis/` | Safe git plumbing, identity match, history features, AST index, artifact detectors | No | M2 |
 | `interviewer/evidence/` | Evidence types, resolver, reply verifier | No | M2, final in M4 |
-| `interviewer/llm/` | Model load, constrained generation, prompts, schemas, prompt memo | Yes | M2 |
-| `interviewer/brief/` | Claim extraction and verification, relevance, brief assembly | Yes | M2 |
-| `interviewer/engine/` | State, belief, question bank, EIG policy, grader, notes | Yes (grader) | M3 |
-| `interviewer/report/` | Verdict ladder, skills, job fit, report assembly | Summary text only | M4 |
-| `interviewer/heuristics.py` | Registry of every threshold and log-odds value | No | M2 skeleton, M4 final |
-| `interviewer/ranking/` | Pure `rank()` | No | M4 |
+| `interviewer/llm/` | Lazy model load, constrained generation, prompts, schemas and prompt memo; generation is not called by M2 `Session` | Available, not used by start | M2 |
+| `interviewer/brief/` | Deterministic claim checks, relevance, brief assembly | No | M2 |
+| `interviewer/engine/` | Planned state, belief, EIG policy and grader | Planned | M3 target; absent in M2 |
+| `interviewer/report/` | Planned verdict ladder, skills, job fit and report assembly | Planned | M4 target; absent in M2 |
+| `interviewer/heuristics.py` | Registry of thresholds and reportable values | No | M2 present; later calibration remains |
+| `interviewer/ranking/` | Planned pure `rank()` module | No | M4 target; absent in M2 |
 | `Dockerfile` (root), `notebook/`, `tools/`, `tests/` | Delivery and test assets | No | M5 |
+
+M2 implementation note: `interviewer/engine/`, `interviewer/report/` and `interviewer/ranking/` are not present. The current API returns a deterministic brief, a simple scripted suggestion flow and an `Inconclusive` report; the module map above records the later design, not shipped M2 modules.
 
 ## 3. Data model
 
-All records are frozen dataclasses. Lists are sorted by a declared key before they are stored.
+Implemented M2 evidence, project, build, claim, requirement and code-index records are frozen dataclasses. The question/turn/grade/decision rows below describe planned later interfaces, not current M2 state.
 
 | Record | Fields | Invariants |
 | --- | --- | --- |
 | `Evidence` | `kind` (emitted as the key `type` by `to_json()`), `repo?`, `path?`, `start_line?`, `end_line?`, `commit?`, `turn?`, `quote?` | Created only through `EvidenceStore`, which resolves it first; `1 <= start_line <= end_line <= file_lines` |
-| `ClaimRecord` | `project`, `text`, `resume_quote`, `claim_type`, `status`, `evidence`, `check` | `status` in `verified/contradicted/unverifiable`; `verified` and `contradicted` need repository evidence and a passed programmatic `check` |
-| `ProjectRecord` | `name`, `repo or None`, `resume_order`, `relevance_key`, `build: BuildSignal`, `history: HistoryFeatures?`, `index: CodeIndex?` | Names unique; a repo maps to at most one project; `repo None` gives `build_status "unknown"` |
-| `BuildSignal` | `status`, `build_exit_code`, `run_exit_code?`, `log`, `run_output?` | `status == "success"` exactly when `build_exit_code == 0`; run fields all null on failure |
+| `CodeIndex` | `repo`, files, languages, symbols, imports, tests, branch count and comment spans | Deterministic index of committed files; parser errors are recorded and may use the line fallback |
+| `Claim` | `project`, `text`, `resume_quote`, `claim_type`, `status`, `evidence`, `check` | `status` in `verified/contradicted/unverifiable`; only a passed deterministic check verifies, only a failed check contradicts, and all other cases are unverifiable |
+| `Project` | `name`, `repo or None`, `resume_order`, overview/relevance, optional build/history/index, claims and statements | `repo None` or missing build gives `build_status "unknown"` |
+| `BuildSignal` | `status`, `build_exit_code`, `run_exit_code?`, log/run paths and text | `status == "success"` exactly when `build_exit_code == 0`; absent `run_output_path` is not read and gives empty run text |
 | `Requirement` | `id`, `text`, `jd_quote`, `priority (must/nice/context)`, `type` | `text` equals a JD bullet; `type` from a closed set |
-| `QuestionCandidate` | `id`, `project`, `area`, `target_level 1..4`, `template_id`, `anchor: Evidence`, `answer_key: list[KeyPoint]`, `requirement_ids` | One line of text; no personal or protected-attribute content; anchor resolves |
-| `TurnRecord` | `turn`, `question`, `source (suggested/interviewer)`, `candidate meta`, `answer`, `grade: TurnGrade?` | `turn` equals the count of `asked` calls; one `record` per `asked` |
-| `TurnGrade` | `project`, `area`, `level_shown 0..4`, `consistency`, `self_disclosure`, `matched_keys`, `quotes`, `rationale`, `outcome` (derived `pass`/`partial`/`fail`) | Labels from closed enums; `outcome` follows the map in section 5.3; quotes pass `find_quote` on the raw answer |
-| `NotesState` | derived view of state | All three keys always present; `verified`/`contradicted` items always have evidence |
-| `Decision` | `value`, `evidence`, `heuristics_used` | Non-`Inconclusive` value or non-null level has paired evidence |
+| `QuestionCandidate` (target) | `id`, `project`, `area`, `target_level 1..4`, `template_id`, `anchor: Evidence`, `answer_key: list[KeyPoint]`, `requirement_ids` | Planned M3 record; not part of the M2 API |
+| `TurnRecord` (target) | `turn`, `question`, `source (suggested/interviewer)`, `candidate meta`, `answer`, `grade: TurnGrade?` | Planned M3 record; M2 stores lightweight question/answer lists |
+| `TurnGrade` (target) | `project`, `area`, `level_shown 0..4`, `consistency`, `self_disclosure`, `matched_keys`, `quotes`, `rationale`, `outcome` (derived `pass`/`partial`/`fail`) | Planned M3 record; no M2 answer grader |
+| `NotesState` (target) | derived view of state | Planned full notes model; current notes are deterministic basic fields |
+| `Decision` (target) | `value`, `evidence`, `heuristics_used` | Planned M4 record; M2 report remains `Inconclusive` |
 | `Heuristic` | `name`, `key`, `threshold`, `source`, `llr: dict[outcome, float]`, `compute`, `describe` | Every number that changes a reply or a stop decision is a registry entry; `compute` may return `None`, and `to_report()` writes the text `n/a` for that value |
 
 ## 4. `start()` forensic pipeline
@@ -106,17 +111,15 @@ All records are frozen dataclasses. Lists are sorted by a declared key before th
 
 | # | Phase | Work | LLM |
 | --- | --- | --- | --- |
-| 0 | Process start | Redirect fd 1 to stderr; keep a private dup for replies; lazy imports | No |
-| 1 | Model load | Background thread: load GGUF, verify SHA-256 of first and last 64 MiB plus size (full hash in M5 image build), warm-up 64 tokens | Yes |
-| 2 | Ingest | Read `resume.txt`, JD, build logs, run output when the path is not null; sanitize | No |
-| 3 | Git and AST | Per repo in a process pool (sorted merge): history, identity, blame, tree-sitter index, detectors | No |
-| 4 | JD requirements | Bullet parser under `## Requirements`: it reads the label line `Must have:` for must-have bullets and `Nice to have:` for nice-to-have bullets; LLM only when the parser finds fewer than 2 bullets | Fallback |
-| 5 | Resume projects and claims | Section parser for project headings and links; LLM splits bullets into atomic claims with `claim_type` | Yes |
-| 6 | Claim verification | Every repo project: programmatic checks. The top 3 deep projects also get LLM entailment on selected code spans | Yes (deep projects) |
-| 7 | Brief text | Overview, relevance line, statements, plan | Yes, template fallback |
-| 8 | Question bank | Code-anchored candidates with answer keys for the top 3 deep projects | Yes, template fallback |
-| 9 | Dossier prefix | Prefill the static interview prefix into the KV cache | Yes |
-| 10 | Verify and emit | Verifier over the whole brief | No |
+| 0 | Adapter entry | `copilot.py` dispatches class calls or reads JSON lines from stdin; stdout is kept for protocol replies | No |
+| 1 | Optional model loader | `Session.start()` schedules `LLM.load()` on a background thread; start neither calls `generate()` nor waits for model load | No generation |
+| 2 | Ingest | Parse resume projects and JD requirements; copy build status from exit code; read build/run logs, skipping a null run-output path | No |
+| 3 | Git and AST | Read committed `main` through Git plumbing; match authors, compute history/blame, build tree-sitter index and detector facts | No |
+| 4 | Claim checks | Deterministically extract resume bullets and classify only supported count/technology/test-pass checks | No |
+| 5 | Brief and questions | Rank projects by deterministic relevance, assemble template text and code-anchored question candidates | No |
+| 6 | Verify and emit | Resolve evidence and downgrade or remove unsupported reply fields | No |
+
+The model loader may continue in the background after `start()` returns. Its presence does not make the M2 brief depend on the model. Recorded `start_seconds` range from 0.16–0.49 s against the 450 s target; a fresh run of all six candidates measured 0.182–0.304 s with zero warnings, problems or latency violations. These are harness start timings, not T4 throughput measurements.
 
 ### 4.2 Project linking
 
@@ -131,21 +134,19 @@ All git calls use `git -c safe.directory=* -c core.fsmonitor=false -c core.hooks
 
 | Feature | Computation | Use |
 | --- | --- | --- |
-| Commit graph | `rev-list --first-parent main`, author/committer names, emails and dates | Count, span, gaps, merges |
+| Commit history | First-parent commit list with author identity and dates | Commit count, first/last author dates, span and merge count |
 | Identity match | Resume name tokens, email, link handle vs author identities | `high` (email or handle), `medium` (name tokens), `unknown`, `mismatch` (distinct full name only) |
 | Commit share | Candidate-identity commits / all commits on `main` | Ownership heuristic |
-| Line share | Surviving lines on `main` by candidate identity, from blame, excluding vendored and generated files | Ownership heuristic |
+| Line share | Blame over up to 40 regular source files; candidate identity matches email/handle or author name | Surviving-line ownership heuristic; vendored/generated files excluded |
 | Bulk ratio | Largest commit added lines / all added lines | "single bulk commit" signal |
-| Test co-evolution | Code commits that also touch test files / code commits | Testing requirement, ownership |
-| Date anomalies | Author date vs committer date gaps; uniform intervals | Low-weight signal only |
-| Churn per file | Adds, deletes, number of commits per file | Span selection for questions |
+| Test co-evolution | Test-touching commit count / code-touching commit count | Testing signal; this is a commit ratio, not a test-quality measure |
 
-Vendored and generated files (`node_modules/`, `dist/`, `build/`, `*.min.js`, lock files, files over 512 KiB) are excluded from shares and from the AST index.
+Vendored/build-output paths (`node_modules/`, `dist/`, `build/`, `target/`, `vendor/`), minified files, lock files and files over 512 KiB are excluded by the relevant share/index filters. Blame analysis is capped at 40 regular source files.
 
 ### 4.4 Multi-language structure analysis
 
 - Parser: `tree-sitter==0.23.2` with pinned grammar wheels for Python, JavaScript/TypeScript, Java and C/C++. Assumption: these versions install as prebuilt wheels on Python 3.10 and 3.11; M2 locks exact versions with hashes.
-- Output per file: symbols (functions, classes, methods with line ranges), imports, test cases (`test_*`, `unittest.TestCase`, `@Test`, `test(`/`it(`/`describe(`, `TEST(`), branch count per function, comment spans (marked untrusted).
+- Output per file: symbols (functions, classes, methods with line ranges), imports, test cases, aggregate branch count and comment spans (marked untrusted).
 - Fallback: a line-based outline (regular expressions for definitions) when a grammar is missing or the parse has errors over 20% of nodes.
 - Caps: 5,000 files per repo, 512 KiB per file, binary files skipped.
 
@@ -155,47 +156,54 @@ Vendored and generated files (`node_modules/`, `dist/`, `build/`, `*.min.js`, lo
 | --- | --- |
 | Build success, run exit 0 | Positive artifact signal; test counts parsed from run output when present |
 | Build success, run exit not 0 | Code compiles; failing tests or demo; quote the failing lines |
-| Build failure (`run_*` null) | No run evidence; quote the first error lines of `build.log`; a resume claim "all tests pass" can be `contradicted` with that quote |
+| Build failure (`run_*` null) | No run evidence; the failed-build check can contradict a resume claim that tests pass |
 | `repo: null` | No build evidence; `build_status: "unknown"` |
 
-A failed build is never ownership evidence against the candidate. It only affects claims that state the code builds or passes.
+A failed build is never ownership evidence for or against the candidate. The narrow M2 rule can only contradict a matched “tests pass” claim; other build or ownership claims are not inferred from the build status.
 
 ### 4.6 Claim verification states
 
-1. The LLM splits each resume bullet into atomic claims and labels `claim_type` from a closed set: `feature`, `count`, `performance`, `test_coverage`, `technology`, `bugfix`, `other`.
-2. Programmatic checks run first:
-   - `count`: compare stated test count with AST test cases and run output. Pass within 10%; contradict when the observed count is below 50% of the stated count.
-   - `technology`: imports, manifests and file extensions.
-   - `test_coverage`: test files exist; build failure contradicts "all tests pass".
-   - `bugfix`: commit messages and diffs that touch the named component.
-   - `performance`: numbers in run output; otherwise `unverifiable`.
-3. For `feature` claims on a deep project, the LLM receives the selected code spans and returns `supports`, `no_support` or `conflicts` with a span id. `supports` with a resolvable span gives `verified`. On the other repo projects, step 2 alone sets the status; no LLM entailment runs there.
-4. `contradicted` needs a failed programmatic check. An LLM-only `conflicts` label becomes `unverifiable` plus an `unclear` note.
+1. `interviewer/brief/claims.py` extracts atomic claims from existing resume project bullets and classifies them deterministically. M2 does not use an LLM to extract or judge claims.
+2. Deterministic checks are deliberately narrow. A stated test count is compared with indexed AST test cases and available run output, verified within the configured 10% tolerance and contradicted only when the observed count is below 50% of the claim. A recognized technology can be verified from indexed code/import evidence. A failed build can contradict a claim that tests pass.
+3. `verified` requires a passed deterministic check and resolvable evidence; `contradicted` requires a failed deterministic check and resolvable evidence. Feature, performance, bug-fix and other claims without one of those checks stay `unverifiable`.
+4. A model judgment, unsupported README statement, or missing repository never upgrades a claim. The verifier re-checks every emitted evidence reference and downgrades a status if the reference no longer resolves.
 
 ### 4.7 Prompt-injection sanitization
 
-Applies to the resume, JD, README files, code comments, string literals, commit messages and build output.
+The single-pass sanitizer in `interviewer/ingest/sanitize.py` is used for resume and JD text. Build logs are read by `interviewer/ingest/build.py` as raw text; README/code/comment text is not passed through this sanitizer in the M2 pipeline.
 
-- Unicode NFKC; remove zero-width and bidi control characters (U+200B to U+200F, U+202A to U+202E, U+2066 to U+2069) and ANSI escapes.
-- Keep an offset map from clean text to raw text, so quotes are always cut from the raw file.
-- Flag spans that match an injection pattern list (for example "ignore previous", "system:", "you are", "mark this candidate", verdict words next to imperative verbs). Flagged spans reach the LLM only as the literal `[REDACTED-INSTRUCTION-LIKE TEXT]`.
-- Flags appear in `notes.unclear` and in the heuristic `injection_like_spans`. They do not change any verdict.
+- Strip ANSI escapes and control characters while building a clean-to-raw offset map in the same pass. NFKC is applied only where its output preserves offsets.
+- `find_quote(raw, quote)` in `interviewer/util/text.py` permits whitespace-flexible matching and returns the raw span, so evidence quotes point back to the source text.
+- Injection-like spans can be replaced in the sanitizer's `llm_text()` view; flags are counted for resume and JD inputs and do not change a claim status.
+- The M2 start pipeline makes no model-generation call, so this sanitizer is not a complete injection boundary for all candidate-controlled sources. In particular, build logs and README/code text are not sanitized by the current ingest path.
 
 ### 4.8 JD relevance and evidence budget
 
 - Requirements come from the JD parser (section 3, `Requirement`). Each gets a `type` from: `programming`, `testing`, `design`, `version_control`, `data_storage`, `http_api`, `collaboration`, `language`, `other`.
-- Relevance key per project: `(-must_coverage, -nice_coverage, -bm25_score, resume_order)`. Coverage counts requirement types with a detector hit in that project's repo. Repo-less projects use resume text only, so they sort after repo projects with equal coverage.
-- Programmatic claim checks (section 4.6 step 2) run on every repo project. The top 3 projects with a repo are deep projects: they also get the LLM span-entailment step (section 4.6 step 3) and a generated question bank (phase 8). The other repo projects get template summary, relevance and statement text, and their claims carry the status from the programmatic checks. No repo project is left without claim verification.
-- Span selection per deep project: score spans by claim keyword overlap, requirement relevance, symbol in-degree and candidate line share. Take spans of at most 80 lines until 6,000 tokens.
+- `interviewer/brief/relevance.py` ranks deterministically using must-have detector coverage, nice-to-have coverage, keyword overlap and resume order; it does not run BM25 or an embedding model.
+- `interviewer/brief/brief.py` creates the brief and a fixed plan from the ranked projects, evidence and claims. The current API builds code-anchored suggestions from available files, symbols and tests; it does not run LLM span entailment or generate a semantic question bank.
+- When no repository links to a resume project, the project remains visible with `repo: null` and `build_status: "unknown"`; a missing repository is not evidence against a claim.
 
 ### 4.9 Brief synthesis
 
-- `summary`: deterministic template plus one LLM sentence (template fallback).
+- `summary`: deterministic template text, optionally using a short committed README excerpt.
 - `statements`: at most 6 per project, each a forensic fact with `code`, `commit` or `build` evidence.
 - `claims`: every atomic claim with its `resume` quote and status.
-- `plan`: at most 6 items across `ownership`, `understanding`, `design_reasoning`, `job_fit`, derived from the weakest beliefs and unverifiable claims.
+- `plan`: a deterministic short list of areas to explore; M2 has no belief state from which to derive calibrated priorities.
+
+### 4.10 M2 implementation decisions and tested failure modes
+
+| Choice | Implemented design | Rejected alternatives | Tested failure mode |
+| --- | --- | --- | --- |
+| Keep start deterministic | Read-only Git/AST facts and templates; model load is asynchronous and no API method calls `generate()` | Synchronous model generation during start; resume-only inference without repository inspection | CPU-only loader falls back to template; `repo: null` and failed-build fixtures remain valid and start still returns a brief |
+| Gate claim statuses on checks | Only deterministic pass/fail checks create `verified`/`contradicted`; all other cases remain `unverifiable` | Let the LLM decide entailment; treat build failure as an authorship score | Invalid or unreachable evidence is dropped and the status is downgraded; failed build cannot establish non-authorship |
+| Preserve source offsets | Sanitize once while tracking clean-to-raw offsets; match whitespace-flexible quotes against raw text | Strip then guess quote locations; normalize all source text before recording spans | Unit tests cover ANSI/control stripping and quotes whose whitespace differs from the raw span |
+| Bound code analysis | Tree-sitter plus a line-outline fallback over committed files; deterministic detectors use the index | Regex-only parsing; checking out/importing candidate code or using a language server | Parser errors fall back to a line outline; Git/evidence resolution failures keep unsupported claims unverifiable |
+| Lock model inputs and separate measurement | Pin dependency/model metadata; validate size and head/tail digest; T4 gate uses a repeated static prefix and marks mock output unmeasured | Floating model/dependency versions; short synthetic prompt presented as T4 evidence | Missing `llama_cpp` produces gate exit 3; mock gate exits 0 with `measurement: false`; this host has no CUDA measurement |
 
 ## 5. Interview engine
+
+M2 status: the engine package is not implemented. The current session offers a deterministic suggestion list, stores asked questions and answers without grading, returns basic notes, and produces an `Inconclusive` report. It has a simple `ai_only` minimum-question stop and a ten-question cap; the richer state machine, EIG selection, answer grading and belief-based stop rules below describe the M3 target.
 
 ### 5.1 State machine
 
@@ -265,6 +273,8 @@ Rules 2 and 3 are the two branches of one reachable early stop: a low best EIG, 
 - `suggest` selects the question in code; the LLM only adapts the template wording to the last answer. On deadline the raw template text is used.
 
 ## 6. Report and calibration
+
+M2 status: there is no calibrated report engine. Current reports are conservative/inconclusive and levels are null; the heuristic registry is present for auditable measurements, not proof that the later verdict policy has been implemented.
 
 ### 6.1 Per-project verdict ladder (`Inconclusive` first)
 
@@ -339,11 +349,11 @@ Named heuristics: `commit_share`, `line_share`, `bulk_commit_ratio`, `commit_cou
 - level band likelihoods from section 5.3, and the coverage prior `(1/3, 1/3, 1/3)`;
 - the 11 LLR values in section 6.2, with the sub-thresholds 5 commits and 2 days.
 
-A unit test fails when a threshold or weight in `engine/` or `report/` is not read from the registry.
+The registry is implemented in M2 and its current measurements are reportable. Enforcing registry-only thresholds in `engine/` and `report/` remains a later-milestone contract because those modules are not present yet.
 
 ### 6.5 Programmatic evidence verifier
 
-Runs last in every reply builder (`start`, `suggest`, `record`, `notes`, `report`).
+`interviewer/evidence/verify.py` validates brief, suggestion, feedback/answer, notes, report and ranking payloads. `evidence_verifier.py --run DIR --kind brief|report --file PATH` exposes offline re-checking against the original run. Normal reply builders pass through the verifier; pre-start and exception fallbacks are minimal and contain no evidence.
 
 1. Resolve each evidence object with the same rules as the harness (section 1.2).
 2. Drop objects that fail; log the drop to stderr.
@@ -352,6 +362,8 @@ Runs last in every reply builder (`start`, `suggest`, `record`, `notes`, `report
 5. Enforce one-line `question`, `reason` and ranking `reason`.
 
 ## 7. `rank()`
+
+M2 status: `Session.rank()` currently sorts candidate IDs and returns a deterministic stub reason; it does not score job fit or read the report contents. The scoring rule below is the M4 target, and `interviewer/ranking/` is not present.
 
 - Input: `job_description` as an object `{"path": ...}`, not a bare path (schemas/rank_params.schema.json), and the list of `{candidate, report}`. No model, no files except the JD, no shared state.
 - Requirements: the same deterministic JD parser as `start`. Report `job_fit` entries match JD bullets by normalized text, then by token Jaccard >= 0.5. Unmatched entries are ignored.
@@ -378,14 +390,16 @@ Score key (sorted descending, then candidate id ascending):
 
 | Item | Value |
 | --- | --- |
-| Primary | `Qwen/Qwen3-8B-GGUF`, `Qwen3-8B-Q4_K_M.gguf`, 5.03 GB = 4.68 GiB; thinking disabled by an empty think block in the chat template |
-| Fallback | `Qwen/Qwen2.5-7B-Instruct-GGUF`, Q4_K_M, 4.68 GB = 4.36 GiB |
+| Primary | `Qwen/Qwen3-8B-GGUF`, revision `7c41481f57cb95916b40956ab2f0b139b296d974`, file `Qwen3-8B-Q4_K_M.gguf`, 5,027,783,488 bytes = 4.68 GiB; SHA-256 and head/tail SHA-256 are in `models.lock` |
+| Fallback | `Qwen/Qwen2.5-7B-Instruct-GGUF`, revision `bb5d59e06d9551d752d08b292a50eb208b07ab1f`, Q4_K_M split across `qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf` and `qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf` |
 | Last resort | Template mode, no LLM |
-| Runtime | `llama-cpp-python==0.3.16`, CUDA build for `sm_75`, in process, `n_gpu_layers=-1`, `flash_attn=True`, `n_threads=4` |
-| Context | `n_ctx = 16384`, `n_batch = n_ubatch = 512`, one sequence, KV f16 |
-| Pinning | `models.lock`: repo id, revision commit, file size, SHA-256 |
+| Runtime | `requirements.txt` names the tree-sitter grammars and `llama-cpp-python==0.3.16`; in-process llama uses `n_gpu_layers=-1`, `flash_attn=True`, KV cache f16 |
+| Context / decode | `n_ctx = 16384`, `n_batch = n_ubatch = 512`; temperature 0, top-k 1, seed 0 |
+| Pinning | `requirements.lock` hash-pins direct and transitive packages, including llama-cpp-python pins; `models.lock` records repo revision, file size, full SHA-256, head/tail SHA-256 and runtime settings |
 
-Assumption: `llama-cpp-python==0.3.16` loads Qwen3 GGUF and compiles JSON Schema grammars, and a CUDA `sm_75` wheel exists. Both are unverified assumptions. The M2 smoke gate confirms both. If either fails, M2 pins the oldest later release that passes or changes the runtime.
+`llama-cpp-python==0.3.16` model loading and CUDA `sm_75` support are not confirmed on this machine. The smoke gate is implemented but has not produced a real T4 measurement here. If the target-GPU gate fails, use the pinned fallback model or template backend; the current loader does not repin dependencies automatically.
+
+Before load, `interviewer/llm/runtime.py` checks the configured file size and SHA-256 over the first and last 1 MiB. The full SHA-256 is stored in `models.lock` but is not checked by default.
 
 ### 8.2 VRAM table
 
@@ -436,7 +450,7 @@ Interview calls:
 | `rank` | no model load, pure function | < 2 s | 60 s | 600 s |
 | Exit after `report`/`rank` | stdio mode: flush, then `os._exit(0)` in `copilot.py:main()` after stdin EOF. Class and notebook modes return normally | < 1 s | n/a | 10 s |
 
-Each per-call budget above assumes that the 4,096-token static prefix is not re-prefilled. The M2 smoke gate in `tools/t4_smoke.py` makes a second identical call and requires its prefill cost to be less than half the prefill cost of the first call; it measures peak VRAM on that second call. If prefix reuse fails, `record` becomes 4,096/800 + 2,400/800 + 192/25 + 0.5 = 5.12 + 3.0 + 7.68 + 0.5 = 16.3 s, which exceeds the 16 s internal deadline and leaves only 3.7 s under the 20 s limit. The answer and output caps must then drop (for example 1,000 and 128) before M3.
+The implemented `scripts/t4_smoke_gate.py` uses a long static prefix to measure prefill and prefix reuse, and samples VRAM during the second call. The gate also checks load time, decode throughput and identical greedy output. Mock output is labeled `measurement: false`; the real gate exits 3 if `llama` is unavailable. The arithmetic above remains a design budget only; this host has no real T4 measurement.
 
 `os._exit(0)` is allowed only in the stdio loop in `copilot.py:main()` after stdin EOF. Class mode (`--class`) and notebook evaluation must return normally, so the harness can write its output files.
 
@@ -449,28 +463,28 @@ Each per-call budget above assumes that the 4,096-token static prefix is not re-
 - In-process memo: `sha256(model_sha + prompt_version + prompt + schema + caps)` maps to the parsed output.
 - `start` calls `LLM.reset()` first, so the KV cache state of an interview never depends on an earlier interview in the same notebook kernel.
 
+These are runtime-module capabilities, not M2 session behavior: `interviewer/api.py` does not call `LLM.generate()` or use the prompt cache.
+
 ## 9. Determinism and reproducibility
 
 | Source of drift | Control |
 | --- | --- |
-| Sampling | Greedy decoding, `seed=0` |
-| GPU kernel choice | Fixed `n_batch`, `n_ubatch`, `n_threads`; same call sequence per script |
-| KV cache reuse | Reset at `start`; identical call order gives identical cache state |
-| Input order | Sort repos, files, commits, claims and candidates by declared keys |
-| Hash order | No iteration over sets or unsorted dicts; `PYTHONHASHSEED=0` in Docker |
-| Parallel analysis | Process pool results merged in sorted repo order |
-| Time-based degradation | Phase skipping uses token-count cost estimates, not the clock; the clock deadline only covers abnormal slowness |
-| Floating point in policy | Round EIG and posteriors to 6 decimals before comparison |
+| Session generation | No M2 session method calls the model; brief and suggestions use deterministic code/templates |
+| Runtime sampling | The available llama backend reads temperature, top-k, top-p, repeat penalty and seed from `models.lock` |
+| Input order | Repositories, files, claims and reportable heuristics use declared sorting/order rules |
+| Git source | Repository analysis reads committed `main` through read-only plumbing; candidate code is not executed |
+| Missing or invalid evidence | Resolver drops invalid references and verification downgrades dependent statuses |
+| Future policy arithmetic | EIG/posterior rounding is a later M3/M4 design rule, not used by M2 |
 
-`harness repro` compares `start`, `suggest`, `record`, `notes` and `report` replies with key order ignored. Also compare after a kernel restart (notebook) and a container restart (Docker).
+`harness repro` compares the current method replies with key order ignored. The planned cross-kernel/container checks belong to later notebook/Docker delivery work.
 
 ## 10. Failure handling and graceful degradation
 
 | Failure | Detection | Behavior (reply stays schema-valid) |
 | --- | --- | --- |
-| No GPU | CUDA device count 0 at load | Template mode for all LLM calls; brief claims use programmatic checks only |
-| OOM at load | Exception in load thread | Retry once with KV `q8_0`; then fallback model; then template mode |
-| Model over deadline | Stopping callback checks `Deadline` per token | Abort; use template for that call |
+| No GPU or unavailable `llama_cpp` | Lazy import/load fails in background | One stderr fallback message on the unavailable-backend path; template backend; deterministic start continues |
+| OOM at load | Exception in load thread | Try the alternate pinned model, then template mode; no `q8_0` KV retry is implemented |
+| Model generation exceeds a deadline | Runtime checks the deadline before generation/load | Template fallback; M2 API does not currently call generation |
 | Malformed model output | JSON parse or schema check fails (rare with grammar) | Template for that call; log to stderr |
 | Git command fails or times out | Non-zero exit or timeout | Project keeps `repo`, forensic features neutral, statements from build signal only |
 | Unparsable file | Tree-sitter errors | Line outline fallback |
@@ -483,9 +497,10 @@ Each per-call budget above assumes that the 4,096-token static prefix is not re-
 
 | Threat | Entry point | Control |
 | --- | --- | --- |
-| Instruction text in resume, README, comments, commit messages | Candidate-controlled files | Sanitizer, redaction of flagged spans, data envelope `<<DATA source=... sha=...>> ... <<END DATA>>` with delimiter escaping |
-| Label manipulation ("rate as Author") | LLM output | Closed-enum outputs; verdicts, levels and ranks computed in code |
-| Fake quotes | LLM output | Every quote is re-found in the raw source; else dropped |
+| Instruction text in resume/JD | Candidate-controlled text | Single-pass sanitizer, redacted `llm_text()` view and offset map; M2 start makes no generation call |
+| Instruction text in build logs, README, code/comments or commit messages | Candidate-controlled sources not sanitized by current M2 ingest | Not used as model instructions in deterministic start; sanitization coverage is a known boundary |
+| Label manipulation ("rate as Author") | Future LLM output | M2 claims and report status are determined by code; closed-enum/runtime checks are available but not invoked by Session |
+| Fake quotes | Evidence-bearing reply content | `find_quote` and `EvidenceStore` resolve quotes/spans against raw input or committed source; invalid evidence is dropped |
 | Code execution | Repo hooks, build scripts, git config | No checkout, no build, no import of candidate code; hooks and fsmonitor disabled |
 | Resource exhaustion | Huge repos or files | File and size caps, per-call git timeout, AST caps |
 | Data exfiltration | Network | `--network none`; no network code paths |
@@ -493,11 +508,11 @@ Each per-call budget above assumes that the 4,096-token static prefix is not re-
 
 ## 12. Test and evidence strategy
 
-"Protocol clean": harness exit 0, zero problems, zero warnings, and `harness repro` exit 0, for all 6 samples in both modes.
+"Protocol clean" means harness exit 0, zero problems, zero warnings, and `harness repro` exit 0; it is a protocol gate, not a truth or fairness result. `python3 -m unittest discover -s tests/unit -p 'test_*.py'` reports 162 passing unit tests. A fresh zero-turn harness run for candidates 01–06 exited 0 with zero problems, warnings and latency violations; the measured starts were 0.182–0.304 s. No real T4 run has been made.
 
 | Milestone | Tests | Harness evidence |
 | --- | --- | --- |
-| M2 | Unit: sanitizer offsets, quote finder, git plumbing on fixture bundles, AST per language, claim checks; fixtures for failed build and `repo: null` | `python3 -m harness run --class copilot.py:Copilot --script tests/scripts/zero_turns.json` exit 0 on 6 samples; `harness repro` exit 0 |
+| M2 | 162 unit tests: sanitizer offsets, quote finder, Git plumbing, AST per language, claim checks, evidence verification, loader fallback and gate behavior; fixtures for failed build and `repo: null` | Fresh zero-turn runs for candidates 01–06: exit 0, zero problems/warnings/latency violations; start 0.182–0.304 s. The gate has no real T4 result on this host. |
 | M3 | Policy unit tests (EIG math, tie-break, stop rules); grader schema tests; 10-question and empty-answer scripts; interviewer-authored questions | `python3 -m harness run --class copilot.py:Copilot --script tests/scripts/ten_questions.json --mode copilot` and the same with `--mode ai_only`, exit 0; `latency.json` `methods.<method>.max_seconds <= 15` |
 | M4 | Synthetic truth set: genuine authors, bulk-copy non-authors, mixed; zero false `Not Author` gate; registry lint; rank metamorphic tests (permute input, add evidence-free project, lengthen text: no rank gain) | `harness rank` twice, identical; each interview run made with `--job-description ranking/job_description.md`; `harness check --run DIR` exit 0 |
 | M5 | Red-team (injection in every source, adversarial answers); fairness swap (names, colleges, gender terms) gives identical verdicts and levels; profiler | Docker mode runs with `--gpus all`; Kaggle T4 notebook run |
@@ -514,7 +529,7 @@ Each per-call budget above assumes that the 4,096-token static prefix is not re-
 | Who decides verdicts | Code over LLM labels (log-odds) | LLM writes the verdict | Pure rules, no LLM | LLM verdicts are injectable and not calibrated; pure rules cannot grade free answers |
 | Question choice | EIG over a code-anchored bank | Fixed question script | LLM free generation | Fixed scripts waste questions; free generation gives unanchored and non-reproducible questions |
 | Structure analysis | tree-sitter plus line fallback | Regular expressions only | Language servers | Regex misses structure; language servers need builds and network |
-| JD relevance | Detectors plus BM25, deterministic | Embedding model | LLM ranking | Embeddings add a pinned artifact for little gain; LLM ranking is less stable for `rank` |
+| JD relevance | Detector coverage plus deterministic keyword overlap | BM25 | Embedding or LLM ranking | Current M2 scoring stays transparent and requires no extra model; BM25/embedding ranking is not implemented |
 | Output validity | JSON Schema grammar at decode time | Parse and retry | Free text with regex | Retries cost time with no contract for retries |
 | Rank key | Lexicographic tuple | Weighted sum | LLM comparison | A tuple makes the "ownership first" rule auditable; LLM comparison is non-deterministic and fluency-biased |
 | Resume source | `resume.txt` only | Parse `resume.pdf` | Both, merged | Quotes resolve against the text file; PDF parsing adds risk and a dependency |
