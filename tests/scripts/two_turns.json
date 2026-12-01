@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": false,
+  "turns": [
+    {
+      "question": null,
+      "answer": "It is a small tool that keeps notes in one append-only file and lets me search them."
+    },
+    {
+      "question": null,
+      "answer": "I wrote the storage layer and the tests, and the commit history shows the same split."
+    }
+  ]
+}

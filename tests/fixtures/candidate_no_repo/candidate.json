@@ -1,0 +1,17 @@
+{
+  "id": "fixture_no_repo",
+  "resume": {"pdf": "resume.pdf", "text": "resume.txt"},
+  "job_description": "job_description.md",
+  "repos": [
+    {"name": "notes-tool", "url": "https://gitforge.example/topa-sample/notes-tool",
+     "bundle": "repos/notes-tool.bundle"}
+  ],
+  "build_results": [
+    {"repo": "notes-tool", "status": "success", "environment": "python:3.12",
+     "build_command": "sh build.sh", "build_exit_code": 0,
+     "build_log": "build_results/notes-tool/build.log",
+     "run_command": "python3 -m unittest discover -s tests",
+     "run_exit_code": 0,
+     "run_output": "build_results/notes-tool/run_output.txt"}
+  ]
+}

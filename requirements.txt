@@ -1,0 +1,11 @@
+# The real local GPU pipeline is the default backend.  llama-cpp-python needs a
+# CUDA toolchain at install time; on a CPU-only machine omit it and run with
+# INTERVIEWER_LLM_BACKEND=template (or mock in tests).  The import is lazy, so
+# the package degrades to template mode instead of failing.
+tree-sitter==0.23.2
+tree-sitter-python==0.23.6
+tree-sitter-javascript==0.23.1
+tree-sitter-typescript==0.23.2
+tree-sitter-java==0.23.5
+tree-sitter-cpp==0.23.4
+llama-cpp-python==0.3.16   # optional on CPU-only machines; lazy import

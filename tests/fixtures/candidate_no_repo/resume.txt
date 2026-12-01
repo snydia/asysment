@@ -1,0 +1,17 @@
+Topa Sample
+topa.sample@mailbox.example | https://gitforge.example/topa-sample
+
+EDUCATION
+B.Tech in Computer Science, Example Institute (2023 - 2027)
+
+PROJECTS
+notes-tool - command-line notes in Python (Jan 2026 - Feb 2026)
+https://gitforge.example/topa-sample/notes-tool
+- Built a command-line notes tool in Python using only the standard library.
+- Wrote 2 unittest tests for the storage layer.
+
+paper-sketch - a drawing experiment (Mar 2026 - Apr 2026)
+- Sketched an idea for a drawing program and never pushed it to a repository.
+
+ACTIVITIES
+- Member of the college coding club.
