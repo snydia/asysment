@@ -1,8 +1,28 @@
-# Milestones 1–3 interview prep
+# Milestones 1–4 interview prep
 
-Purpose: defend the architecture in plain English. This is a speaking aid, not an implementation report. M1 and M2 sections are historical; the M3 section below describes the current engine and verification state.
+Purpose: defend the architecture in plain English. This is a speaking aid, not an implementation report. M1–M3 sections are historical; the M4 section below describes the current report, ranking and verification state.
 
-## Milestone 3: current 60-second walkthrough
+## Milestone 4: current 60-second walkthrough
+
+> M4 completes the evidence-backed report and deterministic ranking. For each project, the report applies the strict Inconclusive-first ladder: no repository or no graded answer stays Inconclusive; a verified whole-project denial can be Not Author; Author needs P >= 0.85, a consistent answer at level 2 or higher, resolving code or commit evidence plus a verbatim answer quote, and no open contradiction; Not Author otherwise needs P <= 0.15 plus both forensic and interview negatives. Overall Not Author wins if any project is Not Author; otherwise one Author project is enough for overall Author, and the rest are Inconclusive.
+>
+> Skills use the highest evidenced level per area, capped at target level plus one and 4. Job fit has one row per JD requirement in JD order and keeps the JD quote even at null; neither gets a level without a resolving repository anchor and answer quote. Manipulation flags are diagnostic only. The normal report path verifies evidence last, and `Session.report()` has a schema-valid Inconclusive fallback. `rank(job_description, reports)` is pure and stateless: ownership tier, must-have mean, three-skill mean, nice-to-have mean, repo-author share, then candidate ID; means and ratios round to four decimals. Job-fit text matches by normalized equality or token Jaccard >= 0.5. Inconclusive ranks above Not Author, and missing or duplicate job-fit entries cannot inflate a mean.
+>
+> The LLRs remain declared priors, not values tuned on six samples. On the CPU/template path, candidates 01–06 in both modes had no false Not Author: candidate_03 was Author and the rest Inconclusive. The 348 unit tests, 12/12 matrix runs, 12/12 repro runs and 34/34 harness checks are template-mode evidence only. A 10-turn interview used about 24 MiB and rank about 22 MiB. None of these figures is a GGUF/T4 result. The supplied T4 greedy-identity and prefix-reuse gates remain un-remeasured after the M3 runtime changes.
+
+### Likely M4 follow-ups
+
+| Interviewer asks | Short answer |
+| --- | --- |
+| Why put `Inconclusive` first? | A missing repo, no graded answer or weak evidence cannot justify either authorship claim. The ordered ladder makes absence of evidence stay uncertainty, not a negative verdict. |
+| Why does `Not Author` need two channels? | A low posterior alone can reflect incomplete forensic signals. It must coincide with an interview negative, with resolving repository and answer evidence; explicit whole-project denial is a separately verified rule. |
+| Why does `Author` need a consistent level-2 answer and code evidence? | A favorable prior is not proof. The candidate must explain at least one code-level fact consistently, with an answer quote and code/commit anchor, and have no open contradiction. |
+| How does the rank key and its tie-break work? | Compare lexicographically: ownership tier (2/1/0), must-have mean, mean of three skills, nice-to-have mean, repo-project Author share; round means and ratios to four decimals, then sort candidate ID ascending. The earlier component always decides before a later one. |
+| Why rank `Inconclusive` above `Not Author`? | Uncertainty is not an accusation. The registered tiers are Author 2, Inconclusive 1, Not Author 0, so missing evidence does not become a negative ownership score. |
+| What happens to duplicate or omitted `job_fit` rows? | The first matched row fixes that JD requirement's level; later duplicates are ignored. Omitted requirements stay in the denominator as null/zero, as do levels without evidence. |
+| Do the CPU measurements prove T4 gains? | No. The report/rank measurements and 24/22 MiB memory figures are template-mode only. The supplied T4 greedy-identity and prefix-reuse gates have not been re-measured after the M3 changes. |
+
+## Milestone 3: historical 60-second walkthrough
 
 > M3 turned the interview loop into an adaptive engine. `interviewer/engine/` now owns explicit state, Bayesian authorship and skill beliefs, a code-anchored question bank, EIG policy, bounded grading, and evidence-paired notes. `interviewer/api.py` wires it into both `copilot` and `ai_only`. The policy asks questions that reduce uncertainty; fairness gates prevent empty, short, or unsupported answers from unfairly lowering authorship. The grader can label an answer, but deterministic code caps those labels and decides the outcome. The trade-off is that conservative rules can miss valid explanations that use different wording; they are easier to audit and test than free-form model decisions.
 >
@@ -64,9 +84,9 @@ This table records the original M1 rationale. M2 implemented forensic and eviden
 2. **Can a failed build prove the candidate did not write the code?** No. It only tests build-related assertions such as “tests pass.” Ownership comes from identity and Git-history signals, not build success. Point to `interviewer/ingest/build.py`, `interviewer/analysis/identity.py`, `interviewer/analysis/forensics.py`, and `interviewer/brief/claims.py`.
 3. **If the T4 throughput gates pass, is the runtime fully proven?** No. The supplied Kaggle run passed load, prefill, decode and VRAM but failed greedy identity (0/1) and prefix reuse (1.009 vs <=0.5). The fixes have not been re-measured on T4. Point to `scripts/t4_smoke_gate.py` and `interviewer/llm/runtime.py`.
 
-## Decision policy in one minute
+## Decision policy in one minute (M3 historical)
 
-M3 implements the following log-odds and EIG rules. M4 calibrated verdict thresholds and final ranking remain future work.
+M3 implemented the following log-odds and EIG rules. M4 now applies the report thresholds and lexicographic ranking described above.
 
 - Forensic authorship log-odds start in `[-1.0, +1.0]`. That maps to about `0.27–0.73` probability, so forensics alone cannot decide.
 - Code derives one outcome, `pass`, `partial`, or `fail`, from the grader labels; fail-wins when labels conflict. Declared authorship likelihoods update the log-odds: `P(pass | author) = 0.80` and `P(pass | not author) = 0.34`; `partial` is `0.15` against `0.30`; `fail` is `0.05` against `0.36`. The registry records every threshold and weight.
@@ -127,7 +147,7 @@ The implemented gate is `scripts/t4_smoke_gate.py`. It uses a roughly 4,096-toke
 | Grader labels are useful enough for the fixed rubric. | M4 synthetic answer set: grader agreement below 80% falsifies the target; invalid JSON above 1% also fails it. | Use the fallback model; if it fails too, use templates for that call type. |
 | Injection filtering catches dangerous source spans. | M5 red-team cases place instructions in every input source and check whether labels or verdicts change. | Treat a failing span as quote-only and do not pass it to the LLM. |
 | Code-anchored questions distinguish an author from a README-only reader. | M5 synthetic genuine authors and bulk-copy non-authors. | Reduce the claim; retain `Inconclusive` for weak evidence and revise the bank or keys. |
-| The ranking key behaves as intended. | M4 metamorphic tests: permute reports, add an evidence-free project, and lengthen text. | Fix the score key; keep free text out and use means and ratios. |
+| The ranking key behaves as intended. | M4 tests permute reports, add evidence-free projects, lengthen prose, and duplicate job-fit entries; none can improve rank. | Fix the score key; keep free text out and use means and ratios. |
 
 **No T4 measurement has been made on this CPU-only machine.** It has no CUDA tools and no `llama_cpp`. The user supplied a separate Kaggle T4 result: load, prefill, decode and VRAM gates pass; greedy identity and prefix reuse fail and have not been re-measured. The design's 0.40 GiB CUDA allowance and actual T4 RSS remain unmeasured.
 
@@ -135,7 +155,7 @@ The implemented gate is `scripts/t4_smoke_gate.py`. It uses a roughly 4,096-toke
 
 ### Why `Inconclusive` comes first
 
-M3 updates interview beliefs, but M4 report calibration is still pending. The current report remains `Inconclusive`, with skill levels null; it does not force a calibrated verdict.
+M3 updates interview beliefs; M4 now assembles evidence-gated verdicts, skills and job fit. Missing or weak evidence still yields `Inconclusive` or null rather than a forced claim.
 
 - A missing repository cannot support an ownership decision.
 - No graded answer means there is no interview evidence for a project.
@@ -177,14 +197,14 @@ M3 updates interview beliefs, but M4 report calibration is still pending. The cu
 
 ## Fairness and ranking
 
-M2's `Session.rank()` is a stub that sorts candidate IDs; it does not apply the proposed score key below. The lexicographic ranking rules remain an M4 target.
+`interviewer/ranking/rank.py` now applies the M4 lexicographic score key without free text or an LLM. The key puts ownership first, then JD fit and evidenced skills; the final candidate-ID tie-break is ascending.
 
 - The rank key is lexicographic: ownership tier; mean must-have job-fit level; mean of the three skill levels; mean nice-to-have level; share of repository projects marked `Author`; candidate id as final tie-break.
 - The key has no free-text field. Fluency and resume length cannot directly increase a score.
 - Means and a share, rather than counts or sums, avoid rewarding a candidate only for listing more projects.
 - `Inconclusive` is above `Not Author`. Missing evidence does not become a negative ownership score.
 - The output reason is a deterministic template, not an LLM comparison.
-- This is a design argument, not a demonstrated fairness result. It does not prove equal treatment across backgrounds or equal access to interview evidence. M4 needs synthetic ground truth and metamorphic tests. M5 needs fairness swaps and red-team tests.
+- This is a design argument, not a demonstrated fairness result. It does not prove equal treatment across backgrounds or equal access to interview evidence. M4 adds synthetic-truth and ranking metamorphic checks; those do not establish equal treatment across backgrounds or equal access to interview evidence. M5 still needs fairness swaps and red-team tests.
 
 ## Likely interviewer questions
 
@@ -197,7 +217,7 @@ M2's `Session.rank()` is a stub that sorts candidate IDs; it does not apply the 
 | How do you fit the 20-second limit? | M1's 5.9 s, 11.2 s, and 9.3 s are still budgets, not measured T4 call latencies. The supplied T4 run passes prefill/decode throughput; the CPU/template matrix peaked at 0.371 s on `start`. No llama/GPU path ran on the CPU host. |
 | How do you prove determinism? | The CPU/template harness repro was identical in both modes. The supplied T4 run failed greedy identity (0/1); M3 applies the full greedy sampler and reseed, but that gate has not been re-measured on T4. |
 | What exactly does `harness repro` compare? | It runs the same script twice and compares `start`, `suggest`, `record`, `notes`, and `report` replies, ignoring key order. |
-| Does determinism mean the answer is correct? | No. It means the same inputs and environment should produce the same output. Calibration is a separate M4 test. |
+| Does determinism mean the answer is correct? | No. It means the same inputs and environment should produce the same output. M4’s six-candidate template sample had no false `Not Author`, but that is a narrow test result, not general truth or fairness proof. |
 | Why does code evidence have to be on `main`? | That is what the harness can resolve. It prevents citing an uncommitted local edit as repository proof. |
 | Which evidence types can support a report? | `code`, `commit`, `build`, `answer`, `resume`, and `job_description`, each against its defined source. |
 | Can the initial brief cite an answer? | No. An `answer` quote is valid only after a non-empty answer has been recorded. |
@@ -206,7 +226,7 @@ M2's `Session.rank()` is a stub that sorts candidate IDs; it does not apply the 
 | Why stop at 10 questions? | It is the implemented cap in both modes. `ai_only` also stops after its four-question minimum when the EIG/decision rules apply, and stops immediately on explicit non-author disclosure. |
 | What does `question: null` mean in `ai_only` mode? | The engine has no suitable next question or a stop rule applies. `copilot` instead falls back to `overview`, then `requirements_link`, and returns null at the cap. |
 | How do you avoid treating a failed build as proof of non-authorship? | It can contradict a claim that the code builds or passes tests. It does not change ownership by itself. |
-| Why is ranking not a weighted average? | The proposed M4 key is lexicographic to make priority order explicit. Current M2 `rank()` is only a candidate-ID sort stub. |
+| Why is ranking not a weighted average? | The implemented M4 key is lexicographic to make priority order explicit: ownership, must-have fit, skills, nice-to-have fit, author share, then candidate ID. |
 | What is still unknown about fairness? | Whether the evidence and grading pipeline treats comparable candidates equally. Synthetic truth and fairness swaps are still required. |
 | What is the biggest performance uncertainty? | The supplied T4 run measured prefill, decode and VRAM within target, but greedy identity and prefix reuse failed. Neither has been re-measured after the M3 runtime changes; T4 system RSS is also unmeasured. |
 
@@ -216,7 +236,7 @@ M2's `Session.rank()` is a stub that sorts candidate IDs; it does not apply the 
 | --- | --- |
 | Two T4 gates still fail after the supplied run. | Rerun `scripts/t4_smoke_gate.py` after sampler/reseed and cache/model reuse changes; mock output is not a measurement. |
 | The T4 measurement is one run/environment, not general performance evidence. | The supplied Kaggle run measured Qwen3 (36 layers) at 938.9 tok/s prefill, 34.07 decode, and 7.065 GiB VRAM; repeat on target hardware after changes. |
-| Log-odds weights are declared heuristics, not calibrated probabilities. | M3 implements bounded grader outputs; M4 tests and tunes declared heuristics on synthetic truth. |
+| Log-odds weights are declared heuristics, not calibrated probabilities. | M3 implements bounded grader outputs; M4 exercises the ladder against synthetic truth but retains the LLRs as declared priors rather than tuning them on the six sample candidates. |
 | Programmatic checks cannot establish every feature claim. | Keep unsupported claims `unverifiable`; require code-grounded interview evidence; test synthetic cases in M4. |
 | Injection patterns can miss new or indirect attacks. | M5 red-team each source; do not let model labels directly set verdicts. |
 | Tree-sitter grammar fixtures and locks are covered, but target-GPU wheel behavior is not measured. | Keep the line-outline fallback; separately verify CUDA wheel/model compatibility on T4. |
@@ -228,7 +248,7 @@ M2's `Session.rank()` is a stub that sorts candidate IDs; it does not apply the 
 
 1. The deterministic `start` and evidence verifier were implemented; evidence failures downgrade claims rather than upgrading them.
 2. Resume/JD sanitization, deterministic claim checks, Git/AST forensics, relevance and brief assembly were implemented. M3 later added injection-source scanning and BM25 relevance.
-3. At the M2 checkpoint, the LLM runtime and T4 gate existed, but this host could not run llama. The current CPU-only test runs pass 290 unittest tests and 128 pytest M3 tests; they do not prove semantic truth or GPU behavior. The separate user-supplied Kaggle T4 result is summarized in the M3 walkthrough.
+3. At the M2/M3 checkpoints, the LLM runtime and T4 gate existed, but this host could not run llama. The historical M3 CPU-only suites passed 290 unittest tests and 128 pytest M3 tests; M4 now passes the 348-test unit suite. These tests do not prove semantic truth or GPU behavior. The separate user-supplied Kaggle T4 result is summarized in the historical M3 walkthrough.
 
 ## One-screen cheat sheet
 
@@ -243,13 +263,13 @@ M2's `Session.rank()` is a stub that sorts candidate IDs; it does not apply the 
 | Supplied T4 metrics | Load 2.066 s; prefill 938.9 tok/s; decode 34.07 tok/s; peak VRAM 7.065 GiB (all pass) |
 | T4 failures | `identical_greedy` 0/1; `prefix_reuse_ratio` 1.009 (target <=0.5); not re-measured after M3 fixes |
 | `start` | 0.16–0.49 s measured / 450 s target; 367 s was the M1 generation-plan estimate |
-| CPU/template verification | 290 unittest + 128 pytest tests pass; 12/12 matrix, zero problems/warnings, 0.371 s max `start`; repro identical; `harness check` 14/14 exit 0 |
-| Template-mode memory | 10-turn copilot: 23.8 MiB system RAM; rank: 22.9 MB. No `llama_cpp` loaded; not GGUF RSS |
+| CPU/template verification | 348 unit tests pass; 12/12 matrix and 12/12 repro exit 0 with zero warnings; 34/34 harness checks exit 0; rank twice byte-identical |
+| Template-mode memory | 10-turn interview: about 24 MiB; rank: about 22 MiB. No `llama_cpp` loaded; not GGUF RSS |
 | AI-only input contract | Non-null-question script exits 3 with “every question must be null”; expected harness rejection, not a failure |
 | `suggest` / `record` / `report` | 5.9 s / 11.2 s / 9.3 s planned |
 | Per-call limit | 20 s |
 | Question cap | 10 total |
 | Prefix reuse gate | Supplied run 1.009 (fails <=0.5); M3 shared 256 MiB RAM cache and model reuse target the failure |
-| `rank` | M2 stub sorts candidate IDs; M4 scoring is not implemented |
+| `rank` | M4 pure stateless report scorer; ownership-first lexicographic key, evidence-defensive levels/verdicts, and deterministic reason |
 | Exit after `report` or `rank` | 10 s limit |
 | Safe default | Missing evidence means `Inconclusive` or null, not a forced verdict |

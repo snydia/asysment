@@ -1,0 +1,277 @@
+"""The calibrated report (DESIGN section 6).
+
+``build_report`` is deterministic and uses no model.  It reads the recorded
+turns, the belief state and the requirement list, then assembles the verdict,
+skills, job fit, heuristic table and the diagnostic manipulation items.  The
+caller passes the result through ``verify_reply`` before returning it.
+"""
+
+from ..evidence.verify import verify_reply
+from ..heuristics import Features, constant_value, evaluate, to_report
+from ..util.text import normalize_ws
+from .jobfit import job_fit
+from .skills import SKILL_AREAS, skill_levels
+from .verdict import (
+    AUTHOR,
+    INCONCLUSIVE,
+    NOT_AUTHOR,
+    deciding_evidence,
+    overall_verdict,
+    project_verdict,
+)
+from ._evidence import posterior_value
+
+_COVERAGE_LABELS = ("not_discussed", "discussed", "covered")
+
+
+def _one_line(value):
+    return normalize_ws(value or "")
+
+
+def _projects(state):
+    return list(getattr(state, "projects", ()) or ())
+
+
+def _turns(state):
+    return list(getattr(state, "turns", ()) or ())
+
+
+def _requirements(state):
+    return list(getattr(state, "requirements", ()) or ())
+
+
+def _graded_answers(turns):
+    graded = []
+    for turn in turns:
+        answer = getattr(turn, "answer", "")
+        if isinstance(answer, str) and answer.strip() and isinstance(
+            getattr(turn, "grade", None), dict
+        ):
+            graded.append(turn)
+    return graded
+
+
+def _heuristics(state):
+    """The registry table plus one authorship posterior row per project."""
+    try:
+        features = state._features()
+    except Exception:
+        features = Features()
+    rows = to_report(evaluate(features))
+    belief = getattr(state, "belief", None)
+    high = float(constant_value("verdict_high", 0.85))
+    low = float(constant_value("verdict_low", 0.15))
+    band = "%g / %g" % (high, low)
+    for project in _projects(state):
+        name = getattr(project, "name", "")
+        posterior = posterior_value(belief, name)
+        if posterior is None:
+            raw_value = "n/a"
+            verdict = "no posterior value"
+        else:
+            raw_value = round(posterior, 6)
+            if posterior >= high:
+                verdict = "above Author bound"
+            elif posterior <= low:
+                verdict = "below Not Author bound"
+            else:
+                verdict = "inside Inconclusive band"
+        rows.append(
+            {
+                "name": "Posterior authorship %s" % name,
+                "key": "posterior_author_%s" % name,
+                "raw_value": raw_value,
+                "threshold": band,
+                "verdict": verdict,
+                "source": "DESIGN section 6.1",
+            }
+        )
+    return rows
+
+
+def _manipulation(state):
+    """Resolved M3 manipulation items, capped, for the report diagnostic."""
+    helper = getattr(state, "_manipulation_items", None)
+    items = []
+    if callable(helper):
+        try:
+            items = list(helper())
+        except Exception:
+            items = []
+    cap = int(constant_value("source_scan_flag_cap", 40) or 40)
+    return items[:cap]
+
+
+def _engine(state):
+    """Keep the Milestone 3 engine section for auditability."""
+    belief = getattr(state, "belief", None)
+    interview_state = getattr(state, "interview_state", None)
+    engine_projects = []
+    for project in _projects(state):
+        name = getattr(project, "name", "")
+        posterior = posterior_value(belief, name)
+        best_levels = {}
+        for area in SKILL_AREAS:
+            try:
+                best_levels[area] = belief.best_level(area) if belief is not None else None
+            except Exception:
+                best_levels[area] = None
+        engine_projects.append(
+            {
+                "name": name,
+                "posterior": round(posterior, 4) if posterior is not None else None,
+                "best_level": best_levels,
+            }
+        )
+    coverage = []
+    for requirement in _requirements(state):
+        requirement_id = getattr(requirement, "id", "")
+        distribution = None
+        entropy_value = 0.0
+        if belief is not None:
+            try:
+                distribution = belief.coverage.get(requirement_id)
+                entropy_value = round(belief.coverage_entropy(requirement_id), 4)
+            except Exception:
+                distribution = None
+        if not distribution:
+            distribution = [0.0, 0.0, 1.0]
+        best = 0
+        for index in range(1, len(distribution)):
+            if distribution[index] > distribution[best]:
+                best = index
+        coverage.append(
+            {
+                "requirement_id": requirement_id,
+                "state": _COVERAGE_LABELS[best],
+                "entropy": entropy_value,
+            }
+        )
+    best_eig = getattr(interview_state, "last_best_eig", None) if interview_state else None
+    asked_count = getattr(interview_state, "asked_count", 0) if interview_state else 0
+    early_stop = bool(getattr(interview_state, "early_stop", False))
+    return {
+        "projects": engine_projects,
+        "coverage": coverage,
+        "best_eig": round(best_eig, 4) if best_eig is not None else None,
+        "questions_asked": asked_count or 0,
+        "early_stop": early_stop,
+        "manipulation": _manipulation(state),
+    }
+
+
+def _area_notes(turns, skills):
+    notes = []
+    for area in SKILL_AREAS:
+        if (skills.get(area) or {}).get("level") is not None:
+            continue
+        asked = any(getattr(turn, "area", "") == area for turn in turns)
+        phrase = "asked, below level 1" if asked else "not covered"
+        notes.append("%s %s" % (area, phrase))
+    return notes
+
+
+def _summary(overall, decisions, project_names, turns, skills):
+    graded = _graded_answers(turns)
+    parts = []
+    if overall == AUTHOR:
+        name = None
+        for decision in decisions:
+            if decision.get("verdict") == AUTHOR:
+                name = decision.get("name")
+                break
+        parts.append(
+            "Author: %s is supported by a consistent code-level answer."
+            % (name or "a project")
+        )
+    elif overall == NOT_AUTHOR:
+        name = None
+        for decision in decisions:
+            if decision.get("verdict") == NOT_AUTHOR:
+                name = decision.get("name")
+                break
+        parts.append(
+            "Not Author: %s was denied or contradicted by the candidate."
+            % (name or "a project")
+        )
+    elif not graded:
+        parts.append(
+            "Inconclusive: no graded answers were recorded, so authorship cannot be decided."
+        )
+    else:
+        names = [
+            decision.get("name")
+            for decision in decisions
+            if decision.get("verdict") == INCONCLUSIVE and decision.get("name")
+        ]
+        if names:
+            parts.append(
+                "Inconclusive: the evidence is thin or ambiguous for %s."
+                % ", ".join(names)
+            )
+        else:
+            parts.append(
+                "Inconclusive: the evidence is thin or ambiguous, so no authorship is claimed."
+            )
+    notes = _area_notes(turns, skills)
+    if notes:
+        parts.append("Skills: %s." % "; ".join(notes))
+    if not project_names:
+        parts.append("The resume listed no project that could be assessed.")
+    return _one_line(" ".join(parts))
+
+
+def build_report(state):
+    """Return the report dict for a finished interview.
+
+    When the state has an evidence store the report is verified last, matching
+    the DESIGN 8 interface; a direct caller without a store gets the raw dict.
+    """
+    projects = _projects(state)
+    turns = _turns(state)
+    belief = getattr(state, "belief", None)
+    store = getattr(state, "store", None)
+
+    decisions = []
+    for project in projects:
+        decision = project_verdict(project, belief, turns, store)
+        decision["name"] = getattr(project, "name", "")
+        decision["repo"] = getattr(project, "repo", None)
+        decisions.append(decision)
+
+    overall = overall_verdict(decisions)
+    if overall in (AUTHOR, NOT_AUTHOR):
+        evidence = deciding_evidence(decisions, overall)
+    else:
+        evidence = []
+
+    project_objects = [
+        {
+            "name": decision["name"],
+            "repo": decision["repo"],
+            "verdict": decision["verdict"],
+            "evidence": decision["evidence"],
+        }
+        for decision in decisions
+    ]
+    skills = skill_levels(state)
+    job_fit_entries = job_fit(_requirements(state), state)
+    heuristics = _heuristics(state)
+    manipulation = _manipulation(state)
+    engine = _engine(state)
+    engine["manipulation"] = manipulation
+
+    report = {
+        "verdict": overall,
+        "evidence": evidence,
+        "summary": _summary(overall, decisions, [project.name for project in projects], turns, skills),
+        "projects": project_objects,
+        "skills": skills,
+        "job_fit": job_fit_entries,
+        "heuristics": heuristics,
+        "manipulation": manipulation,
+        "engine": engine,
+    }
+    if store is not None:
+        report, _downgrades = verify_reply("report", report, store, turns)
+    return report

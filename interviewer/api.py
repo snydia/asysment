@@ -954,91 +954,63 @@ class Session(object):
         return verified_notes
 
     def report(self):
-        state = self._ensure_state()
-        features = self._features()
+        from .report.report import build_report
+
+        try:
+            self._ensure_state()
+            # build_report verifies its own reply when a store is present.
+            return build_report(self)
+        except Exception as exc:
+            config.log("report failed (%s); returning the minimal report" % (exc,))
+            return self._fallback_report()
+
+    def _fallback_report(self):
+        """A minimal, schema-valid Inconclusive report for an unexpected failure."""
+        projects = []
+        for project in self.projects or ():
+            projects.append(
+                {
+                    "name": getattr(project, "name", "") or "a project",
+                    "repo": getattr(project, "repo", None),
+                    "verdict": "Inconclusive",
+                    "evidence": [],
+                }
+            )
         skills = {
-            "ownership": {"level": None, "evidence": []},
-            "understanding": {"level": None, "evidence": []},
-            "design_reasoning": {"level": None, "evidence": []},
+            area: {"level": None, "evidence": []}
+            for area in ("ownership", "understanding", "design_reasoning")
         }
         job_fit = []
-        for requirement in self.requirements:
+        for requirement in self.requirements or ():
+            quote = getattr(requirement, "jd_quote", "")
             evidence = []
-            try:
-                evidence = [
-                    self.store.job_description(requirement.jd_quote).to_json()
-                ]
-            except (EvidenceError, Exception):
-                evidence = []
+            if isinstance(quote, str) and quote.strip() and self.store is not None:
+                try:
+                    evidence = [self.store.job_description(quote).to_json()]
+                except Exception:
+                    evidence = []
             job_fit.append(
                 {
-                    "requirement": requirement.text,
+                    "requirement": getattr(requirement, "text", "")
+                    or getattr(requirement, "id", "")
+                    or "a requirement",
                     "level": None,
                     "evidence": evidence,
                 }
             )
-        projects = [
-            {
-                "name": project.name,
-                "repo": project.repo,
-                "verdict": "Inconclusive",
-                "evidence": [],
-            }
-            for project in self.projects
-        ]
-        summary = (
-            "Inconclusive: this milestone records and grades answers, but the calibrated "
-            "verdict policy arrives in M4, so no overall level is claimed."
-        )
-        engine_projects = []
-        for project in self.projects:
-            best_levels = {}
-            for area in ("ownership", "understanding", "design_reasoning"):
-                best_levels[area] = self.belief.best_level(area)
-            engine_projects.append(
-                {
-                    "name": project.name,
-                    "posterior": round(self.belief.posterior(project.name), 4),
-                    "best_level": best_levels,
-                }
-            )
-        coverage = []
-        for requirement in self.requirements:
-            distribution = self.belief.coverage.get(requirement.id) or [0.0, 0.0, 1.0]
-            best = 0
-            for index in range(1, len(distribution)):
-                if distribution[index] > distribution[best]:
-                    best = index
-            coverage.append(
-                {
-                    "requirement_id": requirement.id,
-                    "state": ("not_discussed", "discussed", "covered")[best],
-                    "entropy": round(self.belief.coverage_entropy(requirement.id), 4),
-                }
-            )
-        manipulation = self._manipulation_items()
-        engine = {
-            "projects": engine_projects,
-            "coverage": coverage,
-            "best_eig": round(state.last_best_eig, 4)
-            if state.last_best_eig is not None
-            else None,
-            "questions_asked": state.asked_count,
-            "early_stop": bool(state.early_stop),
-            "manipulation": manipulation,
-        }
-        report = {
+        try:
+            heuristics = to_report(evaluate(self._features()))
+        except Exception:
+            heuristics = []
+        return {
             "verdict": "Inconclusive",
             "evidence": [],
-            "summary": summary,
+            "summary": "Inconclusive: the report could not be built, so no authorship is claimed.",
             "projects": projects,
             "skills": skills,
             "job_fit": job_fit,
-            "heuristics": to_report(evaluate(features)),
-            "engine": engine,
+            "heuristics": heuristics,
         }
-        verified, _downgrades = verify_reply("report", report, self.store, self.turns)
-        return verified
 
     def _manipulation_items(self):
         """Every instruction-like span with resolved evidence (report diagnostic)."""
@@ -1142,19 +1114,26 @@ class Session(object):
 
     # -- ranking -------------------------------------------------------
     def rank(self, job_description, reports):
-        rows = []
-        for entry in reports or []:
-            candidate = entry.get("candidate") if isinstance(entry, dict) else entry
-            rows.append(str(candidate) if candidate is not None else "")
-        rows.sort()
-        ranking = [
-            {
-                "candidate": candidate,
-                "reason": "Deterministic M2 stub: candidates are listed in candidate-id order; scoring arrives in M4.",
+        try:
+            from .ranking.rank import rank as rank_reports
+
+            result = rank_reports(job_description, reports)
+        except Exception as exc:
+            config.log("rank failed (%s); returning candidate ids in order" % (exc,))
+            rows = []
+            for entry in reports or []:
+                candidate = entry.get("candidate") if isinstance(entry, dict) else entry
+                rows.append(str(candidate) if candidate is not None else "")
+            rows.sort()
+            result = {
+                "ranking": [
+                    {
+                        "candidate": candidate,
+                        "reason": "Ranking fell back to candidate id order because the reports could not be scored.",
+                    }
+                    for candidate in rows
+                ]
             }
-            for candidate in rows
-        ]
-        result = {"ranking": ranking}
         verified, _downgrades = verify_reply("ranking", result, self.store, self.turns)
         return verified
 
