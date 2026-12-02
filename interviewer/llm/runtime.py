@@ -50,9 +50,72 @@ _MAX_TOKENS = {
     "jd_requirements": 384,
     "brief_summary": 192,
     "question_bank": 256,
+    "grade": 320,
 }
 
 _CHUNK = 1024 * 1024
+
+# Greedy decoding is fixed for every call.  The values are deliberately not
+# read from the lock: a non-greedy sampler would make two runs of the same
+# script differ (DESIGN sections 5.3 and 9).
+_GREEDY = {
+    "temperature": 0.0,
+    "top_k": 1,
+    "top_p": 1.0,
+    "repeat_penalty": 1.0,
+    "seed": 0,
+}
+
+# Capacity of the in-process KV cache when llama-cpp-python exposes
+# ``LlamaRAMCache``.  One interview prefix plus one call suffix fits easily.
+_RAM_CACHE_BYTES = 256 * 1024 * 1024
+
+# One runtime per process for a given model path and construction settings.
+_MODEL_CACHE = {}
+_MODEL_CACHE_LOCK = threading.Lock()
+
+
+def load_dynamic_backends(llama_cpp):
+    """Load CUDA/ggml backend libraries next to ``llama_cpp``, if supported.
+
+    Newer ``llama-cpp-python`` wheels ship the CUDA backend as a separate
+    shared library.  Without this call ``llama_supports_gpu_offload()`` can
+    report False even on a machine with a working GPU.  The loader is optional
+    and a failure is only logged.
+    """
+    loader = getattr(llama_cpp, "ggml_backend_load_all_from_path", None)
+    if loader is None:
+        return
+    try:
+        base = os.path.dirname(os.path.abspath(getattr(llama_cpp, "__file__", "") or ""))
+        lib = os.path.join(base, "lib")
+        loader(lib if os.path.isdir(lib) else base)
+    except Exception as exc:
+        config.log("dynamic backend load failed (%s); continuing" % (exc,))
+
+
+def flash_attn_setting(runtime):
+    """Return the flash-attention flag: env override, lock value, then config.
+
+    Turing ``sm_75`` cards and greedy decoding are the reference target, so
+    flash attention defaults to off (DESIGN section 8.5).
+    """
+    override = os.environ.get("INTERVIEWER_FLASH_ATTN")
+    if override is not None and override.strip() in ("0", "1"):
+        return override.strip() == "1"
+    if isinstance(runtime, dict) and "flash_attn" in runtime:
+        return bool(runtime["flash_attn"])
+    return bool(config.MODEL_RUNTIME.get("flash_attn", False))
+
+
+def _set_seed(model):
+    setter = getattr(model, "set_seed", None)
+    if setter is None:
+        return
+    try:
+        setter(_GREEDY["seed"])
+    except Exception:
+        pass
 
 
 def load_lock(path=None):
@@ -141,24 +204,34 @@ class LLM(object):
         self._lock = lock or {}
         self._uses = 0
         self._loader = None
+        self._memo = {}
+        self._pending_reset = False
 
     @classmethod
     def load(cls, lock=None):
         data = lock if isinstance(lock, dict) else load_lock(lock)
         backend = config.backend()
-        if backend == "mock":
-            return cls("mock", None, data)
-        if backend != "llama":
-            return cls("template", None, data)
-        instance = cls("llama", None, data)
-        # Start the load now; it is joined by the first LLM call, not by the
-        # deterministic pipeline (DESIGN section 4.1 phase 1).
-        instance._loader = threading.Thread(
-            target=instance._load_backend,
-            name="interviewer-llm-load",
-            daemon=True,
-        )
-        instance._loader.start()
+        key = _instance_key(backend, data)
+        with _MODEL_CACHE_LOCK:
+            existing = _MODEL_CACHE.get(key)
+        if existing is not None:
+            return existing
+        instance = cls(backend, None, data)
+        if backend == "llama":
+            # Start the load now; it is joined by the first LLM call, not by
+            # the deterministic pipeline (DESIGN section 4.1 phase 1).
+            instance._loader = threading.Thread(
+                target=instance._load_backend,
+                name="interviewer-llm-load",
+                daemon=True,
+            )
+        with _MODEL_CACHE_LOCK:
+            existing = _MODEL_CACHE.get(key)
+            if existing is not None:
+                return existing
+            _MODEL_CACHE[key] = instance
+        if instance._loader is not None:
+            instance._loader.start()
         return instance
 
     def runtime_settings(self):
@@ -177,6 +250,9 @@ class LLM(object):
             config.log("llama backend unavailable (%s); using template" % (exc,))
             self.backend = "template"
             return
+        # CUDA is a separately loaded ggml backend in recent wheels.  Load it
+        # before any GPU-offload query or model construction.
+        load_dynamic_backends(llama_cpp)
         runtime = self.runtime_settings()
         primary = self._lock.get("primary") or {}
         path = os.environ.get("INTERVIEWER_MODEL_PATH") or primary.get("path")
@@ -198,28 +274,60 @@ class LLM(object):
 
     def _create(self, llama_cpp, path, runtime):
         try:
-            return llama_cpp.Llama(
+            model = llama_cpp.Llama(
                 model_path=path,
                 n_ctx=runtime.get("n_ctx", 16384),
                 n_batch=runtime.get("n_batch", 512),
                 n_ubatch=runtime.get("n_ubatch", 512),
                 n_gpu_layers=runtime.get("n_gpu_layers", -1),
-                flash_attn=runtime.get("flash_attn", True),
+                flash_attn=flash_attn_setting(runtime),
                 verbose=False,
             )
         except Exception as exc:
             config.log("llama load failed (%s); using template" % (exc,))
             return None
+        # One model instance per process.  Reuse the KV prefix across calls so
+        # a second identical prompt only pays for the new suffix (DESIGN 8.5).
+        cache_class = getattr(llama_cpp, "LlamaRAMCache", None)
+        if cache_class is not None:
+            try:
+                model.set_cache(cache_class(capacity_bytes=_RAM_CACHE_BYTES))
+            except Exception as exc:
+                config.log("prefix cache unavailable (%s); continuing" % (exc,))
+        _set_seed(model)
+        return model
 
     def _ensure_loaded(self):
         loader = self._loader
         if loader is not None:
             loader.join()
             self._loader = None
+            if self._pending_reset:
+                self._pending_reset = False
+                self._reset_model()
         return self.backend == "llama" and self._model is not None
 
     def reset(self):
+        """Clear the prompt memo and the model KV state; never recreate it."""
         self._uses = 0
+        self._memo = {}
+        loader = self._loader
+        if loader is not None and getattr(loader, "is_alive", lambda: False)():
+            # The background loader may be halfway through constructing the
+            # model.  Apply the reset as soon as it is joined.
+            self._pending_reset = True
+            return
+        self._reset_model()
+
+    def _reset_model(self):
+        model = self._model
+        if model is not None:
+            resetter = getattr(model, "reset", None)
+            if resetter is not None:
+                try:
+                    resetter()
+                except Exception:
+                    pass
 
     def generate(self, kind, payload, deadline=None):
         """Return one dict or ``None`` when the caller must use a template."""
@@ -232,23 +340,27 @@ class LLM(object):
             return copy.deepcopy(_MOCK.get(kind, {}))
         if self._model is None:
             return None
-        system, user = prompts.envelope(kind, _as_text(payload))
-        runtime = self.runtime_settings()
+        text_payload = _as_text(payload)
+        schema = schemas.CALL_SCHEMAS.get(kind)
+        memo_key = _memo_key(kind, text_payload, schema, _MAX_TOKENS.get(kind, 384))
+        if memo_key in self._memo:
+            return copy.deepcopy(self._memo[memo_key])
+        system, user = prompts.envelope(kind, text_payload)
         options = dict(
             messages=[
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            temperature=runtime.get("temperature", 0.0),
-            top_k=runtime.get("top_k", 1),
-            top_p=runtime.get("top_p", 1.0),
-            repeat_penalty=runtime.get("repeat_penalty", 1.0),
-            seed=runtime.get("seed", 0),
+            temperature=_GREEDY["temperature"],
+            top_k=_GREEDY["top_k"],
+            top_p=_GREEDY["top_p"],
+            repeat_penalty=_GREEDY["repeat_penalty"],
+            seed=_GREEDY["seed"],
             max_tokens=_MAX_TOKENS.get(kind, 384),
         )
-        schema = schemas.CALL_SCHEMAS.get(kind)
         if schema is not None:
             options["response_format"] = {"type": "json_object", "schema": schema}
+        _set_seed(self._model)
         try:
             response = self._model.create_chat_completion(**options)
             content = response["choices"][0]["message"]["content"]
@@ -257,7 +369,42 @@ class LLM(object):
             config.log("generation failed (%s); using template" % (exc,))
             return None
         self._uses += 1
-        return data if isinstance(data, dict) else None
+        if not isinstance(data, dict):
+            return None
+        self._memo[memo_key] = data
+        return copy.deepcopy(data)
+
+
+def _instance_key(backend, data):
+    """Identity of one process-wide model instance (path plus settings)."""
+    runtime = data.get("runtime") if isinstance(data, dict) else None
+    if not isinstance(runtime, dict):
+        runtime = config.MODEL_RUNTIME
+    primary = data.get("primary") or {} if isinstance(data, dict) else {}
+    path = os.environ.get("INTERVIEWER_MODEL_PATH") or primary.get("path")
+    if not path and isinstance(data, dict):
+        path = _fallback_path(path, data.get("fallback") or {})
+    return (
+        backend,
+        path,
+        runtime.get("n_ctx", 16384),
+        runtime.get("n_batch", 512),
+        runtime.get("n_ubatch", 512),
+        runtime.get("n_gpu_layers", -1),
+        bool(flash_attn_setting(runtime)),
+    )
+
+
+def _memo_key(kind, payload_text, schema, max_tokens):
+    digest = hashlib.sha256()
+    digest.update(kind.encode("utf-8", "replace"))
+    digest.update(b"\x00")
+    digest.update(payload_text.encode("utf-8", "replace"))
+    digest.update(b"\x00")
+    digest.update(json.dumps(schema, sort_keys=True).encode("utf-8", "replace"))
+    digest.update(b"\x00")
+    digest.update(str(max_tokens).encode("ascii"))
+    return digest.hexdigest()
 
 
 def _as_text(payload):

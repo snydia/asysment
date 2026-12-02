@@ -48,7 +48,9 @@ MODEL_RUNTIME = {
     "n_batch": 512,
     "n_ubatch": 512,
     "n_gpu_layers": -1,
-    "flash_attn": True,
+    # Turing sm_75 and greedy decoding are the reference target, so flash
+    # attention is off by default.  INTERVIEWER_FLASH_ATTN=1 overrides it.
+    "flash_attn": False,
     "kv_cache_type": "f16",
     "temperature": 0,
     "top_k": 1,

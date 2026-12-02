@@ -1,0 +1,21 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "question": "Which files did you write in this project, and what did you change?",
+      "answer": "I wrote the storage module and the tests, and I changed the error handling after a review."
+    },
+    {
+      "question": "What happens in this project when the input is empty?",
+      "answer": "The parser returns an error and exits without writing anything."
+    },
+    {
+      "question": "Why is this design built this way, and what would you change instead?",
+      "answer": "The design keeps the writer separate from the reader so tests can run without a server; I would add paging if load grew."
+    },
+    {
+      "question": "Which requirement does your work show most clearly, and which tests cover it?",
+      "answer": "The testing requirement is clearest: I wrote the unit tests and the integration test for the storage path."
+    }
+  ]
+}

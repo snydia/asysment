@@ -17,6 +17,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from interviewer import config  # noqa: E402
+from interviewer.llm.runtime import load_dynamic_backends  # noqa: E402
 
 GATES = (
     ("cuda_visible", "CUDA visible with n_gpu_layers=-1", 1),
@@ -159,11 +160,19 @@ def _timings_from_eval(model, prefix, decode_tokens=8):
 
 
 def _one_call(model, prefix):
+    setter = getattr(model, "set_seed", None)
+    if setter is not None:
+        try:
+            setter(0)
+        except Exception:
+            pass
     response = model.create_completion(
         prefix + "Return the single word ready.",
         max_tokens=16,
         temperature=0.0,
         top_k=1,
+        top_p=1.0,
+        repeat_penalty=1.0,
         seed=0,
     )
     text = response["choices"][0]["text"]
@@ -183,11 +192,56 @@ def _run_mock():
     return values, ok, "mock"
 
 
+def _token_ids(model, text):
+    tokenize = getattr(model, "tokenize", None)
+    if tokenize is None:
+        return None
+    try:
+        return list(tokenize(text.encode("utf-8")))
+    except Exception:
+        return None
+
+
+def _report_token_difference(model, first_text, second_text):
+    """Explain a greedy mismatch on stderr (DESIGN section 8.5 determinism)."""
+    first_ids = _token_ids(model, first_text)
+    second_ids = _token_ids(model, second_text)
+    index = 0
+    first_id = second_id = None
+    if first_ids is not None and second_ids is not None:
+        for index in range(min(len(first_ids), len(second_ids))):
+            if first_ids[index] != second_ids[index]:
+                break
+        else:
+            index = min(len(first_ids), len(second_ids))
+        first_id = first_ids[index] if index < len(first_ids) else None
+        second_id = second_ids[index] if index < len(second_ids) else None
+    # The token index is not a character offset: compute the fragment offset
+    # from the two texts themselves.
+    char_index = 0
+    for char_index in range(min(len(first_text), len(second_text))):
+        if first_text[char_index] != second_text[char_index]:
+            break
+    else:
+        char_index = min(len(first_text), len(second_text))
+    window = 60
+    first_fragment = first_text[max(0, char_index - window):char_index + window]
+    second_fragment = second_text[max(0, char_index - window):char_index + window]
+    sys.stderr.write(
+        "t4_smoke_gate: greedy output differs at token %d: first=%r second=%r "
+        "first_fragment=%r second_fragment=%r\n"
+        % (index, first_id, second_id, first_fragment, second_fragment)
+    )
+    sys.stderr.flush()
+
+
 def _run_llama(lock_path, model_path):
     try:
         import llama_cpp
     except Exception as exc:
         return None, False, "llama backend unavailable: %s" % (exc,)
+    # Load the CUDA/ggml backend before asking whether GPU offload is possible.
+    load_dynamic_backends(llama_cpp)
     try:
         with open(lock_path, "r", encoding="utf-8") as handle:
             lock = json.load(handle)
@@ -209,12 +263,27 @@ def _run_llama(lock_path, model_path):
             n_batch=runtime.get("n_batch", 512),
             n_ubatch=runtime.get("n_ubatch", 512),
             n_gpu_layers=runtime.get("n_gpu_layers", -1),
-            flash_attn=runtime.get("flash_attn", True),
+            flash_attn=runtime.get("flash_attn", False),
             verbose=False,
         )
     except Exception as exc:
         return None, False, "model load failed: %s" % (exc,)
     load_seconds = time.monotonic() - began
+    cache_class = getattr(llama_cpp, "LlamaRAMCache", None)
+    if cache_class is not None:
+        try:
+            model.set_cache(cache_class(capacity_bytes=256 * 1024 * 1024))
+        except Exception:
+            pass
+    # Both calls share one cache/reset discipline: clear state once before the
+    # pair, then issue the same request twice so the second one reuses the
+    # longest common prefix.
+    resetter = getattr(model, "reset", None)
+    if resetter is not None:
+        try:
+            resetter()
+        except Exception:
+            pass
     prefix = _static_prefix()
     try:
         first_text, first_prefill, first_decode, first_ms = _one_call(model, prefix)
@@ -229,13 +298,16 @@ def _run_llama(lock_path, model_path):
     ratio = None
     if first_ms and second_ms is not None:
         ratio = second_ms / first_ms
+    identical = first_text == second_text
+    if not identical:
+        _report_token_difference(model, first_text, second_text)
     values = {
         "cuda_visible": 1,
         "load_seconds": load_seconds,
         "prefill_tokens_per_second": prefill,
         "decode_tokens_per_second": decode,
         "peak_vram_gib": vram,
-        "identical_greedy": 1 if first_text == second_text else 0,
+        "identical_greedy": 1 if identical else 0,
         "prefix_reuse_ratio": ratio,
     }
     ok = all(

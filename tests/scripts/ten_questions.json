@@ -1,0 +1,45 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "question": null,
+      "answer": "I wrote the storage layer in this project. It keeps the records in one file and checks a checksum on every read, and I added the command line entry point that opens it."
+    },
+    {
+      "question": null,
+      "answer": "The parser validates each record against the schema and returns a clear error for the empty input path. If the file is missing it creates a new one, and invalid records are skipped with a warning instead of crashing."
+    },
+    {
+      "question": null,
+      "answer": "The design keeps the storage reader and writer separate behind one function so the tests can run without a server. If load grew a lot I would add an index and page the scan instead of reading everything."
+    },
+    {
+      "question": null,
+      "answer": "The tests cover the happy path and a few error cases, but they do not cover a clock jump, a half-written record, or a very large input file opened by the parser."
+    },
+    {
+      "question": null,
+      "answer": "If the process crashes halfway through a write I would leave a partial record behind, so the next start has to verify the checksum and discard the tail before the index is rebuilt."
+    },
+    {
+      "question": null,
+      "answer": "With a hundred times the traffic the first bottleneck would be the single writer lock, so I would batch writes or move to an append-only journal with a reader cache."
+    },
+    {
+      "question": null,
+      "answer": "The command line tool reads the whole file into memory today, so a one gigabyte input would need a streaming parser that yields records instead of loading the list."
+    },
+    {
+      "question": null,
+      "answer": "I wrote the tests and the storage module myself. I changed the parser error handling in one commit after a review, and the interface layer was reviewed by a teammate."
+    },
+    {
+      "question": null,
+      "answer": "This work shows the testing requirement clearly: I wrote the unit tests and the integration test that runs the storage path and the parser end to end."
+    },
+    {
+      "question": null,
+      "answer": "The part I did not write is the deployment script. I read it and changed one path in the schema index, but the original author set up the build pipeline and the release commit."
+    }
+  ]
+}

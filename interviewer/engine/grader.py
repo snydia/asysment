@@ -1,0 +1,323 @@
+"""Deterministic template grader with an optional model pass (DESIGN 5.5).
+
+The template grade is the reference path: it is reproducible on CPU and it is
+used whenever the model returns anything that fails validation.  The model
+only supplies labels; ``outcome`` is always derived here.
+"""
+
+import re
+
+from ..heuristics import constant_value
+from ..ingest.sanitize import sanitize
+from . import belief as belief_module
+
+_CONSISTENCY = ("consistent", "contradicts_code", "unsupported", "not_applicable")
+_DISCLOSURE = ("none", "not_author")
+
+_MAX_QUOTES = constant_value("grader_max_quotes", 3)
+_QUOTE_WORDS = constant_value("grader_quote_max_words", 40)
+_RATIONALE_WORDS = constant_value("grader_rationale_max_words", 25)
+_LEVEL1_WORDS = constant_value("grader_level1_words", 8)
+_LEVEL3_WORDS = constant_value("grader_level3_words", 40)
+_LEVEL4_WORDS = constant_value("grader_level4_words", 60)
+_MIN_KEY_CHARS = constant_value("answer_key_min_chars", 4)
+_MIN_ANSWER_WORDS = constant_value("min_answer_words_authorship", 12)
+_LLM_HEAD = constant_value("grader_llm_head_words", 1200)
+_LLM_TAIL = constant_value("grader_llm_tail_words", 300)
+
+# Only an unambiguous statement about the whole project counts as non-authorship.
+# A sentence that also names a part (module, file, script, test, ...) is about
+# that part and must never flip the whole-project authorship belief.
+_WHOLE_PROJECT_PHRASES = (
+    "i did not write any of",
+    "i didn't write any of",
+    "i did not write this project",
+    "i didn't write this project",
+    "i did not write any of this",
+    "i didn't write any of this",
+    "i did not author this",
+    "i didn't author this",
+    "this is not my code",
+    "this is not my project",
+    "none of this is my code",
+    "someone else wrote the whole",
+    "somebody else wrote the whole",
+    "i copied this project",
+    "i did not build this project",
+    "i didn't build this project",
+)
+_PART_MARKERS = re.compile(
+    r"\b(?:parts?|modules?|files?|scripts?|readmes?|deployments?|tests?|docs?|uis?"
+    r"|frontend|backend|server|client|apis?|databases?|dbs?|css|html|mobile"
+    r"|infrastructure|deploy)\b"
+    r"|the rest",
+    re.IGNORECASE,
+)
+
+_SENTENCE = re.compile(r"[^.!?]+[.!?]?")
+
+
+def _one_line(value):
+    return re.sub(r"[ \t\r\n]+", " ", value or "").strip(" ")
+
+
+def _words(value):
+    return [word for word in _one_line(value).split(" ") if word]
+
+
+def _as_int(value, default=0):
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _key_tokens(answer_key):
+    result = []
+    for token in answer_key or ():
+        lowered = str(token).casefold()
+        if len(lowered) >= _MIN_KEY_CHARS and lowered not in result:
+            result.append(lowered)
+    return result
+
+
+def _matched_count(answer, answer_key):
+    lowered = (answer or "").casefold()
+    matched = 0
+    for token in _key_tokens(answer_key):
+        if token in lowered:
+            matched += 1
+    return min(matched, len(_key_tokens(answer_key)))
+
+
+def _is_whole_project_denial(sentence):
+    """True only for a clear whole-project denial with no named part.
+
+    ``"The part I did not write is the deployment script"`` and
+    ``"I did not write the README"`` are part-level statements, not a denial of
+    the whole project, so they never match.
+    """
+    lowered = _one_line(sentence).casefold()
+    if not any(phrase in lowered for phrase in _WHOLE_PROJECT_PHRASES):
+        return False
+    if _PART_MARKERS.search(lowered):
+        return False
+    return True
+
+
+def _self_disclosure(answer):
+    for sentence in _SENTENCE.findall(answer or ""):
+        if _is_whole_project_denial(sentence):
+            return "not_author"
+    return "none"
+
+
+def _disclosure_sentences(answer):
+    return [
+        _one_line(sentence)
+        for sentence in _SENTENCE.findall(answer or "")
+        if _is_whole_project_denial(sentence)
+    ]
+
+
+def _signal_sentences(answer, answer_key):
+    """Sentences that carry the grading signal: a disclosure or a matched key."""
+    tokens = _key_tokens(answer_key)
+    result = []
+    for sentence in _SENTENCE.findall(answer or ""):
+        sentence = _one_line(sentence)
+        if not sentence:
+            continue
+        lowered = sentence.casefold()
+        if _is_whole_project_denial(sentence) or any(token in lowered for token in tokens):
+            if sentence not in result:
+                result.append(sentence)
+    return result
+
+
+def _level_for(matched, words, target):
+    if matched == 0:
+        return 0
+    if matched >= 4 and words >= _LEVEL4_WORDS:
+        level = 4
+    elif matched >= 3 and words >= _LEVEL3_WORDS:
+        level = 3
+    elif matched >= 2:
+        level = 2
+    elif words >= _LEVEL1_WORDS:
+        level = 1
+    else:
+        level = 0
+    return min(level, int(target) + 1)
+
+
+def _quotes(answer, answer_key):
+    picked = []
+    for sentence in _signal_sentences(answer, answer_key):
+        words = _words(sentence)
+        if len(words) > _QUOTE_WORDS:
+            sentence = " ".join(words[:_QUOTE_WORDS])
+        if sentence and sentence not in picked:
+            picked.append(sentence)
+        if len(picked) >= _MAX_QUOTES:
+            break
+    if not picked and answer and answer.strip():
+        sentence = " ".join(_words(answer)[:12])
+        if sentence:
+            picked.append(sentence)
+    return picked[:_MAX_QUOTES]
+
+
+def template_grade(turn, answer, flags=()):
+    """Return the deterministic template grade for one answer."""
+    answer = answer or ""
+    words = _words(answer)
+    matched = _matched_count(answer, getattr(turn, "answer_key", ()))
+    disclosure = _self_disclosure(answer)
+    target = _as_int(getattr(turn, "target_level", 2), 2)
+    level = _level_for(matched, len(words), target)
+    consistency = "unsupported" if matched == 0 else "consistent"
+    if disclosure == "not_author":
+        # Only the unambiguous whole-project denial is a contradiction.
+        consistency = "contradicts_code"
+    if not answer.strip():
+        level = 0
+        consistency = "unsupported"
+    rationale = (
+        "Matched %d of %d code key points."
+        % (matched, len(_key_tokens(getattr(turn, "answer_key", ()))))
+    )
+    if not answer.strip():
+        rationale = "No answer was given."
+    elif matched == 0:
+        rationale = "No code key point matched the answer."
+    grade = {
+        "project": getattr(turn, "project", ""),
+        "area": getattr(turn, "area", "understanding"),
+        "target_level": target,
+        "level_shown": level,
+        "consistency": consistency,
+        "self_disclosure": disclosure,
+        "matched_keys": matched,
+        "quotes": _quotes(answer, getattr(turn, "answer_key", ())),
+        "rationale": _one_line(" ".join(_words(rationale)[:_RATIONALE_WORDS])),
+        "answer_words": len(words),
+        "anchor": getattr(turn, "anchor", None),
+        "requirement_ids": tuple(getattr(turn, "requirement_ids", ()) or ()),
+        "counts_for_authorship": bool(words and len(words) >= _MIN_ANSWER_WORDS),
+        "flags": tuple(flags),
+    }
+    grade["outcome"] = belief_module.outcome(grade)
+    return grade
+
+
+def _truncate(text):
+    words = _words(text)
+    if len(words) <= _LLM_HEAD + _LLM_TAIL:
+        return text
+    return " ".join(words[:_LLM_HEAD] + ["..."] + words[-_LLM_TAIL:])
+
+
+def _payload(turn, answer, flags):
+    return {
+        "question": getattr(turn, "question", ""),
+        "project": getattr(turn, "project", ""),
+        "area": getattr(turn, "area", ""),
+        "target_level": _as_int(getattr(turn, "target_level", 2), 2),
+        "answer_key": list(getattr(turn, "answer_key", ()) or ()),
+        "answer": _truncate(answer),
+        "injection_flags": [str(flag.get("pattern", "")) for flag in flags],
+    }
+
+
+def _merge(model, template, dossier, key_count):
+    """Validate the model labels field by field; invalid fields fall back."""
+    if not isinstance(model, dict):
+        return template
+    result = dict(template)
+    # Project, area and target level are deterministic inputs to the turn.  The
+    # model may only label the answer, never re-anchor it to another project.
+    target = _as_int(template.get("target_level"), 1)
+    result["target_level"] = max(1, min(4, target))
+    # The model may not invent credit: recompute the deterministic key count
+    # and never accept a higher value than the template grader found.
+    matched = _as_int(model.get("matched_keys"), None)
+    deterministic_matched = _as_int(template.get("matched_keys"))
+    if matched is not None and 0 <= matched <= key_count:
+        result["matched_keys"] = min(matched, deterministic_matched)
+    else:
+        result["matched_keys"] = deterministic_matched
+    # Likewise the shown level is capped one step above the template level.
+    level = _as_int(model.get("level_shown"), None)
+    cap = min(4, _as_int(template.get("level_shown")) + 1)
+    if level is not None and 0 <= level <= 4:
+        result["level_shown"] = min(level, cap)
+    else:
+        result["level_shown"] = _as_int(template.get("level_shown"))
+    consistency = model.get("consistency")
+    deterministic_consistency = template.get("consistency")
+    if deterministic_consistency == "contradicts_code":
+        # A deterministic contradiction (an explicit whole-project denial) can
+        # never be talked away by the model.
+        result["consistency"] = deterministic_consistency
+    elif consistency in _CONSISTENCY:
+        if consistency == "contradicts_code":
+            pass  # the template does not support a contradiction
+        elif consistency == "consistent":
+            # A consistent label needs deterministic key evidence behind it.
+            if _as_int(result.get("matched_keys")) >= 1:
+                result["consistency"] = consistency
+        else:
+            result["consistency"] = consistency
+    # The model may never invent a non-authorship disclosure.
+    disclosure = model.get("self_disclosure")
+    if disclosure in _DISCLOSURE and disclosure == template.get("self_disclosure"):
+        result["self_disclosure"] = disclosure
+    quotes = model.get("quotes")
+    if isinstance(quotes, list) and len(quotes) <= _MAX_QUOTES:
+        cleaned = []
+        for quote in quotes:
+            if isinstance(quote, str) and quote.strip() and len(_words(quote)) <= _QUOTE_WORDS:
+                cleaned.append(_one_line(quote))
+        if cleaned:
+            result["quotes"] = cleaned
+    rationale = model.get("rationale")
+    if isinstance(rationale, str) and rationale.strip():
+        result["rationale"] = _one_line(" ".join(_words(rationale)[:_RATIONALE_WORDS]))
+    result["outcome"] = belief_module.outcome(result)
+    return result
+
+
+def grade(turn, dossier, llm=None, deadline=None):
+    """Grade one turn and return the record fields the engine stores."""
+    raw = getattr(turn, "answer", "") or ""
+    sanitized = sanitize(raw, "answer")
+    flags = tuple(flag.to_json() for flag in sanitized.flags)
+    clean = sanitized.llm_text() if hasattr(sanitized, "llm_text") else sanitized.clean
+    if not raw.strip():
+        result = template_grade(turn, "", flags)
+        return result
+    template = template_grade(turn, raw, flags)
+    if llm is None:
+        return template
+    try:
+        model = llm.generate("grade", _payload(turn, clean, flags), deadline)
+    except Exception:
+        return template
+    merged = _merge(
+        model,
+        template,
+        dossier,
+        len(_key_tokens(getattr(turn, "answer_key", ()))),
+    )
+    # Quotes must be verbatim substrings of the raw answer (normalized).
+    quotes = []
+    for quote in merged.get("quotes") or ():
+        if quote and _one_line(quote) in _one_line(raw):
+            quotes.append(quote)
+    merged["quotes"] = quotes[:_MAX_QUOTES]
+    return merged
