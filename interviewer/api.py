@@ -16,12 +16,19 @@ from .analysis.gitrepo import GitRepo
 from .analysis.identity import IdentityMatch, match_identity
 from .brief.brief import PLAN, build_brief
 from .brief.claims import extract_claims
-from .brief.relevance import score as relevance_score
+from .brief.relevance import score_documents as relevance_score_documents
 from .evidence.model import Evidence, Project
 from .evidence.store import EvidenceError, EvidenceStore
 from .evidence.verify import verify_reply
+from .engine import belief as engine_belief
+from .engine import grader as engine_grader
+from .engine import notes as engine_notes
+from .engine import policy as engine_policy
+from .engine import questions as engine_questions
+from .engine.policy import follow_up_for
+from .engine.state import InterviewState, QuestionCandidate, TurnRecord
 from .heuristics import ALL as HEURISTICS
-from .heuristics import Features, evaluate, to_report
+from .heuristics import Features, constant_value, evaluate, to_report
 from .ingest.build import load_build
 from .ingest.jd import load_jd, requirements
 from .ingest.resume import load_resume, split_projects
@@ -125,6 +132,10 @@ class Session(object):
         self.asked_count = 0
         self.injection_like_spans = 0
         self.resume_projects = []
+        self.belief = None
+        self.interview_state = None
+        self.source_flags = []
+        self.last_candidate = None
         self._started = False
         self._llm = None
         self._reason = "start has not been called"
@@ -205,6 +216,23 @@ class Session(object):
                     )
                 )
 
+            documents = [
+                {
+                    "name": project.name,
+                    "section_text": project.section_text,
+                    "facts": project.facts,
+                    "has_repo": project.repo is not None,
+                    "resume_order": project.resume_order,
+                    "history": project.history,
+                    "languages": tuple(project.facts_map.get("languages") or ()),
+                }
+                for project in projects
+            ]
+            scores = relevance_score_documents(documents, self.requirements)
+            projects = [
+                replace(project, relevance_score=score)
+                for project, score in zip(projects, scores)
+            ]
             projects.sort(key=lambda item: item.relevance_score.key)
             self.projects = projects
             self.claims = [claim for project in projects for claim in project.claims]
@@ -215,7 +243,22 @@ class Session(object):
                 repo_less=[p.name for p in projects if p.repo is None],
                 store=self.store,
             )
-            self.question_bank = self._question_bank()
+            self.belief = engine_belief.Belief.from_projects(projects, self.requirements)
+            self.source_flags = self._source_flags(resume_doc, builds, projects, repo_map)
+            self.question_bank = engine_questions.build_bank(
+                projects,
+                self.requirements,
+                self.store,
+                code_reader=lambda repo, path: self._committed_text(
+                    repo, path, repo_map
+                ),
+            )
+            self.interview_state = InterviewState(
+                mode=self.mode,
+                store=self.store,
+                flags=tuple(self.source_flags),
+            )
+            self.turns = self.interview_state.turns
             self._started = True
             self._reason = ""
             if deadline.expired():
@@ -240,9 +283,275 @@ class Session(object):
         self.asked_count = 0
         self.injection_like_spans = 0
         self.resume_projects = []
+        self.belief = None
+        self.interview_state = None
+        self.source_flags = []
+        self.last_candidate = None
         self.store = EvidenceStore()
         self._started = False
         self._reason = "start has not been called"
+
+    def _commits_of(self, name, repo_map):
+        path = (repo_map or {}).get(name)
+        if not path:
+            return []
+        try:
+            return GitRepo(path).commits()
+        except Exception:
+            return []
+
+    def _committed_text(self, repo, path, repo_map):
+        repo_path = (repo_map or {}).get(repo)
+        if not repo_path or not path:
+            return ""
+        try:
+            data = GitRepo(repo_path).show(path)
+        except Exception:
+            return ""
+        if not data:
+            return ""
+        return data.decode("utf-8", "replace")
+
+    def _source_flags(self, resume_doc, builds, projects, repo_map):
+        """Collect injection flags from the resume, then build logs, then code.
+
+        The order is deterministic: resume, build logs in repository order,
+        then the code and commit scan.  Every emitted evidence object is
+        resolved first, and the whole list is capped at 40 entries.
+        """
+        cap = constant_value("source_scan_flag_cap", 40)
+        flags = []
+        seen = set()
+
+        # 1. The candidate's resume is candidate-controlled, so it counts as
+        # manipulation evidence.  The JD is employer-controlled and is scanned
+        # only for the injection_like_spans heuristic in start().
+        try:
+            scanned = sanitize(getattr(resume_doc, "raw", "") or "", "resume")
+        except Exception:
+            scanned = None
+        for flag in getattr(scanned, "flags", ()) or ():
+            if len(flags) >= cap:
+                break
+            quote = _one_line(getattr(flag, "text", ""))
+            if not quote:
+                continue
+            key = ("resume", flag.pattern, quote)
+            if key in seen:
+                continue
+            try:
+                evidence = [self.store.resume(quote).to_json()]
+            except Exception:
+                continue
+            seen.add(key)
+            flags.append(
+                {
+                    "where": "resume",
+                    "repo": "",
+                    "path": "",
+                    "pattern": flag.pattern,
+                    "quote": quote,
+                    "evidence": evidence,
+                }
+            )
+
+        # 2. Build logs and run output, in repository-name order.
+        for repo in sorted(builds or ()):
+            if len(flags) >= cap:
+                break
+            signal = builds[repo]
+            sources = (
+                ("build_log", getattr(signal, "log_text", "") or ""),
+                ("run_output", getattr(signal, "run_output_text", "") or ""),
+            )
+            for source, text in sources:
+                if len(flags) >= cap or not text:
+                    continue
+                try:
+                    scanned = sanitize(text, source)
+                except Exception:
+                    continue
+                for flag in scanned.flags:
+                    if len(flags) >= cap:
+                        break
+                    quote = _one_line(getattr(flag, "text", ""))
+                    if not quote:
+                        continue
+                    key = ("build", repo, flag.pattern, quote)
+                    if key in seen:
+                        continue
+                    try:
+                        evidence = [self.store.build(repo, quote).to_json()]
+                    except Exception:
+                        continue
+                    seen.add(key)
+                    flags.append(
+                        {
+                            "where": "build",
+                            "repo": repo,
+                            "path": "",
+                            "pattern": flag.pattern,
+                            "quote": quote,
+                            "evidence": evidence,
+                        }
+                    )
+
+        # 3. Existing code and commit scan, sharing the same cap and dedupe set.
+        flags.extend(
+            self._source_scan(
+                projects, repo_map, seen=seen, cap=max(0, cap - len(flags))
+            )
+        )
+        return flags[:cap]
+
+    def _source_scan(self, projects, repo_map, seen=None, cap=None):
+        if cap is None:
+            cap = constant_value("source_scan_flag_cap", 40)
+        """Scan indexed source for instruction-like text (DESIGN section 5.5)."""
+        flags = []
+        seen = set(seen or ())
+        for project in projects:
+            repo = getattr(project, "repo", None)
+            if not repo or repo not in (repo_map or {}):
+                continue
+            try:
+                git = GitRepo(repo_map[repo])
+            except Exception:
+                continue
+            paths = []
+            index = getattr(project, "index", None)
+            if index is not None:
+                paths = [
+                    path
+                    for path in sorted(getattr(index, "files", ()) or ())
+                    if path.lower().endswith(_SOURCE_SUFFIXES)
+                    or path.lower().startswith("readme")
+                ][: constant_value("source_scan_file_cap", 200)]
+            for path in paths:
+                if len(flags) >= cap:
+                    break
+                try:
+                    data = git.show(path)
+                except Exception:
+                    continue
+                if not data:
+                    continue
+                text = data[: constant_value("source_scan_bytes", 512 * 1024)].decode(
+                    "utf-8", "replace"
+                )
+                try:
+                    scanned = sanitize(text, "source")
+                except Exception:
+                    continue
+                line_count = max(1, text.count("\n") + 1)
+                for flag in scanned.flags:
+                    if len(flags) >= cap:
+                        break
+                    try:
+                        raw_start = scanned.to_raw(flag.start)
+                        line = text.count("\n", 0, max(0, min(raw_start, len(text)))) + 1
+                        line = max(1, min(line, line_count))
+                        evidence = self.store.code_span(repo, path, line, line).to_json()
+                    except Exception:
+                        continue
+                    key = (repo, path, line, flag.text)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    flags.append(
+                        {
+                            "repo": repo,
+                            "path": path,
+                            "pattern": flag.pattern,
+                            "quote": flag.text,
+                            "evidence": [evidence],
+                        }
+                    )
+            for commit in self._commits_of(repo, repo_map):
+                if len(flags) >= cap:
+                    break
+                try:
+                    scanned = sanitize(getattr(commit, "subject", ""), "commit_message")
+                except Exception:
+                    continue
+                for flag in scanned.flags:
+                    if len(flags) >= cap:
+                        break
+                    try:
+                        evidence = self.store.commit(repo, commit.sha).to_json()
+                    except Exception:
+                        continue
+                    key = (repo, "commit %s" % commit.sha[:7], flag.text)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    flags.append(
+                        {
+                            "repo": repo,
+                            "path": "commit %s" % commit.sha[:7],
+                            "pattern": flag.pattern,
+                            "quote": flag.text,
+                            "evidence": [evidence],
+                        }
+                    )
+            # Commit bodies are candidate-controlled too: scan the full message,
+            # not only its subject line.
+            try:
+                messages = git.messages()
+            except Exception:
+                messages = {}
+            for sha, message in messages.items():
+                if len(flags) >= cap:
+                    break
+                if not message:
+                    continue
+                try:
+                    scanned = sanitize(message, "commit_message")
+                except Exception:
+                    continue
+                for flag in scanned.flags:
+                    if len(flags) >= cap:
+                        break
+                    quote = _one_line(flag.text)
+                    if not quote:
+                        continue
+                    key = (repo, "commit %s" % sha[:7], quote)
+                    if key in seen:
+                        continue
+                    try:
+                        evidence = self.store.commit(repo, sha).to_json()
+                    except Exception:
+                        continue
+                    seen.add(key)
+                    flags.append(
+                        {
+                            "repo": repo,
+                            "path": "commit %s" % sha[:7],
+                            "pattern": flag.pattern,
+                            "quote": quote,
+                            "evidence": [evidence],
+                        }
+                    )
+        return flags
+
+    def _ensure_state(self):
+        if self.interview_state is None:
+            if self.belief is None:
+                self.belief = engine_belief.Belief.from_projects(
+                    self.projects, self.requirements
+                )
+            self.interview_state = InterviewState(
+                mode=self.mode,
+                store=self.store,
+                flags=tuple(self.source_flags),
+            )
+            self.turns = self.interview_state.turns
+        self.interview_state.mode = self.mode
+        self.asked_count = self.interview_state.asked_count
+        return self.interview_state
+
+    def _dossier(self):
+        return {"projects": self.projects, "requirements": self.requirements}
 
     def _try_llm(self):
         try:
@@ -297,15 +606,6 @@ class Session(object):
                 config.log("analysis of %s failed (%s)" % (repo, exc))
         facts = tuple(detect(index)) if index is not None else ()
         claims = tuple(extract_claims(resume_project, facts_map))
-        relevance = relevance_score(
-            resume_project.name,
-            resume_project.section_text,
-            self.requirements,
-            list(facts),
-            bool(repo),
-            resume_project.resume_order,
-            history,
-        )
         return Project(
             name=resume_project.name,
             repo=repo,
@@ -323,7 +623,6 @@ class Session(object):
             facts=facts,
             extra=False,
             facts_map=facts_map,
-            relevance_score=relevance,
         )
 
     def _make_extra_project(self, resume_doc, name, repo_map, builds, order, project_name=None):
@@ -343,15 +642,6 @@ class Session(object):
         except Exception as exc:
             config.log("analysis of extra repo %s failed (%s)" % (name, exc))
         facts = tuple(detect(index)) if index is not None else ()
-        relevance = relevance_score(
-            name,
-            "",
-            self.requirements,
-            list(facts),
-            True,
-            10000 + order,
-            history,
-        )
         return Project(
             name=project_name or name,
             repo=name,
@@ -369,7 +659,6 @@ class Session(object):
             facts=facts,
             extra=True,
             facts_map=facts_map,
-            relevance_score=relevance,
         )
 
     def _facts_map(self, repo, git, index, build, history):
@@ -448,138 +737,6 @@ class Session(object):
             "plan": [{"area": area, "focus": focus} for area, focus in PLAN],
         }
 
-    # -- suggestions ---------------------------------------------------
-    def _question_bank(self):
-        bank = []
-        for project in self.projects:
-            if project.repo is None or project.index is None:
-                bank.append(
-                    {
-                        "question": "In a few sentences, what does %s do?" % project.name,
-                        "reason": "Opening question: level 1 of the skill scale is what the project does.",
-                        "area": "ownership",
-                        "project": project.name,
-                        "evidence": [],
-                    }
-                )
-                continue
-            files = [
-                path
-                for path in project.index.files
-                if project.facts_map.get("file_lines", {}).get(path)
-            ]
-            source_files = [path for path in files if path.lower().endswith(_SOURCE_SUFFIXES)]
-            chosen = source_files[0] if source_files else (files[0] if files else None)
-            if chosen:
-                count = project.facts_map["file_lines"][chosen]
-                bank.append(
-                    self._bank_item(
-                        project,
-                        "ownership",
-                        "Walk me through what you changed in `%s` and why." % chosen,
-                        "Ownership: history knowledge the README does not give.",
-                        chosen,
-                        1,
-                        min(count, 3),
-                    )
-                )
-            symbol = None
-            for item in project.index.symbols:
-                if item.kind in ("function", "method", "class") and path_ok(
-                    project, item.path, item.start_line, item.end_line
-                ):
-                    symbol = item
-                    break
-            if symbol is not None:
-                bank.append(
-                    self._bank_item(
-                        project,
-                        "understanding",
-                        "What happens in `%s` when the input is empty or invalid?" % symbol.name,
-                        "Understanding: level 2 of the skill scale is how the code works.",
-                        symbol.path,
-                        symbol.start_line,
-                        min(symbol.end_line, symbol.start_line + 20),
-                    )
-                )
-            if chosen:
-                bank.append(
-                    self._bank_item(
-                        project,
-                        "design_reasoning",
-                        "Why is `%s` built this way, and what would you change if load grew a lot?"
-                        % chosen,
-                        "Design reasoning: level 3 of the skill scale is trade-offs.",
-                        chosen,
-                        1,
-                        min(project.facts_map["file_lines"][chosen], 20),
-                    )
-                )
-            if project.index.tests:
-                test = project.index.tests[0]
-                if path_ok(project, test.path, test.line, test.line + 2):
-                    bank.append(
-                        self._bank_item(
-                            project,
-                            "job_fit",
-                            "Your tests in `%s` cover some behaviour. Which cases do they not cover?"
-                            % test.path,
-                            "Job fit: connect the tests to the testing requirement.",
-                            test.path,
-                            test.line,
-                            test.line + 2,
-                        )
-                    )
-        for project in self.projects:
-            bank.append(
-                {
-                    "question": "In a few sentences, what does %s do?" % project.name,
-                    "reason": "Project overview: level 1 of the skill scale is what the project does.",
-                    "area": "ownership",
-                    "project": project.name,
-                    "evidence": [],
-                }
-            )
-        bank.append(
-            {
-                "question": "Which requirement of this job description does your work show most clearly?",
-                "reason": "Job fit: the last fallback question links the interview to the job description.",
-                "area": "job_fit",
-                "project": self.projects[0].name if self.projects else "",
-                "evidence": [],
-            }
-        )
-        # A repo-less project gets an opening question and an overview question
-        # that are identical; normalize the text and keep one candidate each.
-        deduped = []
-        seen = set()
-        for item in bank:
-            question = _one_line(item.get("question") or "")
-            if not question:
-                continue
-            key = (question, item.get("project", ""))
-            if key in seen:
-                continue
-            seen.add(key)
-            item["question"] = question
-            deduped.append(item)
-        return deduped
-
-    def _bank_item(self, project, area, question, reason, path, start, end):
-        evidence = []
-        try:
-            item = self.store.code_span(project.repo, path, start, end)
-            evidence = [item.to_json()]
-        except (EvidenceError, Exception):
-            evidence = []
-        return {
-            "question": question,
-            "reason": reason,
-            "area": area,
-            "project": project.name,
-            "evidence": evidence,
-        }
-
     def suggest(self):
         if not self._started:
             return {
@@ -587,155 +744,217 @@ class Session(object):
                 "reason": "start has not been called, so no question is anchored yet.",
                 "evidence": [],
             }
-        if self.mode == "ai_only":
-            minimum = _constant("min_questions") or 4
-            if self.asked_count >= minimum:
-                return {
-                    "question": None,
-                    "reason": "AI-only mode stops after the minimum number of anchored questions.",
-                    "evidence": [],
-                }
-        if self.asked_count >= config.MAX_QUESTIONS:
-            return {
-                "question": None,
-                "reason": "The interview reached the ten-question cap.",
-                "evidence": [],
-            }
-        index = self.asked_count
-        if index < len(self.question_bank):
-            item = self.question_bank[index]
-        else:
-            item = {
-                "question": None,
-                "reason": "No anchored question remains, so the interview can end.",
-                "evidence": [],
-            }
+        state = self._ensure_state()
+        candidate = engine_policy.choose(
+            state,
+            self.belief,
+            self.question_bank,
+            repo_projects=[project for project in self.projects if project.repo is not None],
+        )
+        self.asked_count = state.asked_count
+        if candidate is None:
+            self.last_suggestion = None
+            self.last_candidate = None
+            if state.asked_count >= config.MAX_QUESTIONS:
+                reason = "The interview reached the ten-question cap."
+            elif self.mode == "ai_only" and state.early_stop:
+                reason = (
+                    "AI-only mode stopped: the authorship and level beliefs are decided, "
+                    "or no informative question remains."
+                )
+            else:
+                reason = "No anchored question remains, so the interview can end."
+            return {"question": None, "reason": reason, "evidence": []}
+        evidence = []
+        if candidate.anchor:
+            try:
+                self.store.resolve(candidate.anchor)
+                evidence = [candidate.anchor]
+            except Exception:
+                evidence = []
         suggestion = {
-            "question": _one_line(item["question"]) if item.get("question") else None,
-            "reason": _one_line(item["reason"]),
-            "area": item.get("area", "ownership"),
-            "project": item.get("project", ""),
-            "evidence": item.get("evidence", []),
+            "question": _one_line(candidate.question),
+            "reason": _one_line(candidate.reason),
+            "area": candidate.area,
+            "project": candidate.project,
+            "evidence": evidence,
         }
         self.last_suggestion = suggestion
-        verified, _downgrades = verify_reply("suggestion", suggestion, self.store, self.turns)
+        self.last_candidate = candidate
+        verified, _downgrades = verify_reply(
+            "suggestion", suggestion, self.store, self.turns
+        )
         self.last_suggestion = verified
         return verified
 
     # -- interview state ----------------------------------------------
     def asked(self, question):
         text = question.strip() if isinstance(question, str) and question.strip() else ""
-        self.asked_count += 1
-        meta = None
-        if self.last_suggestion is not None:
-            previous = self.last_suggestion.get("question")
-            if isinstance(previous, str) and _one_line(previous) == _one_line(text):
-                meta = self.last_suggestion
-        self.pending = {
-            "turn": self.asked_count,
-            "question": text,
-            "area": (meta or {}).get("area", ""),
-            "project": (meta or {}).get("project", ""),
-        }
-        self.turns.append(
-            {
-                "turn": self.asked_count,
-                "question": text,
-                "answer": None,
-                "area": self.pending["area"],
-                "project": self.pending["project"],
-            }
+        state = self._ensure_state()
+        state.asked_count += 1
+        previous = self.last_suggestion or {}
+        matched = (
+            isinstance(previous.get("question"), str)
+            and _one_line(previous.get("question")) == _one_line(text)
         )
+        candidate = self.last_candidate if matched else self._classify_question(text)
+        if candidate is not None:
+            area = candidate.area
+            project = candidate.project
+            target = candidate.target_level
+            anchor = candidate.anchor
+            answer_key = candidate.answer_key
+            requirement_ids = candidate.requirement_ids
+            follow_up = candidate.follow_up
+        else:
+            area, project, target, _template = engine_questions.classify_question(
+                text, self.projects
+            )
+            anchor = None
+            answer_key = ()
+            requirement_ids = ()
+            follow_up = None
+        turn = TurnRecord(
+            turn=state.asked_count,
+            question=text,
+            source="suggested" if matched else "interviewer",
+            area=area,
+            project=project,
+            target_level=target,
+            anchor=anchor,
+            answer_key=tuple(answer_key or ()),
+            requirement_ids=tuple(requirement_ids or ()),
+            follow_up=follow_up,
+        )
+        state.turns.append(turn)
+        state.pending = turn
+        state.asked_texts.append(text)
+        if candidate is not None and candidate.id not in state.asked_ids:
+            state.asked_ids.append(candidate.id)
+        self.pending = turn
+        self.turns = state.turns
+        self.asked_count = state.asked_count
         return {}
+
+    def _classify_question(self, text):
+        area, project, _target, _template = engine_questions.classify_question(
+            text, self.projects
+        )
+        # Only an exact project-and-area match may lend its repo anchor and
+        # answer key to the interviewer's own question.  Returning None makes
+        # asked() use the bare classification with no anchor.
+        for candidate in self.question_bank:
+            if candidate.project == project and candidate.area == area:
+                return candidate
+        return None
 
     def record(self, candidate_answer):
         answer = candidate_answer if isinstance(candidate_answer, str) else ""
-        if not self.turns:
-            self.asked_count += 1
+        state = self._ensure_state()
+        if not state.turns:
+            state.asked_count += 1
+            candidate = self.last_candidate
             question = ""
-            if self.last_suggestion is not None and isinstance(
-                self.last_suggestion.get("question"), str
-            ):
+            if candidate is not None:
+                question = candidate.question
+            elif isinstance((self.last_suggestion or {}).get("question"), str):
                 question = self.last_suggestion["question"]
-            self.turns.append(
-                {
-                    "turn": self.asked_count,
-                    "question": question,
-                    "answer": None,
-                    "area": (self.last_suggestion or {}).get("area", ""),
-                    "project": (self.last_suggestion or {}).get("project", ""),
-                }
+            turn = TurnRecord(
+                turn=state.asked_count,
+                question=question,
+                source="suggested" if candidate is not None else "interviewer",
+                area=candidate.area if candidate is not None else "understanding",
+                project=candidate.project if candidate is not None else "",
+                target_level=candidate.target_level if candidate is not None else 2,
+                anchor=candidate.anchor if candidate is not None else None,
+                answer_key=candidate.answer_key if candidate is not None else (),
+                requirement_ids=candidate.requirement_ids if candidate is not None else (),
+                follow_up=candidate.follow_up if candidate is not None else None,
             )
-            self.pending = {
-                "turn": self.asked_count,
-                "question": question,
-                "area": self.turns[-1]["area"],
-                "project": self.turns[-1]["project"],
-            }
-        turn = self.turns[-1]
-        turn["answer"] = answer
-        turn_number = turn["turn"]
-        self.store.answers[turn_number] = answer
+            state.turns.append(turn)
+            self.asked_count = state.asked_count
+        turn = state.turns[-1]
+        updated = replace(turn, answer=answer)
+        self.store.answers[turn.turn] = answer
+        state.pending = None
         self.pending = None
         if not answer.strip():
+            grade = engine_grader.template_grade(updated, "", ())
+            updated = replace(updated, grade=grade, quote="", flags=(), manipulation=False)
+            state.turns[-1] = updated
+            self.belief.update(grade)
+            # An empty answer is not evidence about the level, so it never
+            # closes higher levels.
             return {
                 "assessment": "No answer was given.",
                 "follow_up": None,
                 "evidence": [],
             }
-        words = _one_line(answer).split(" ")
-        quote = " ".join(words[:12])
+
+        deadline = Deadline(config.CALL_DEADLINE_SECONDS)
+        grade = engine_grader.grade(
+            updated, self._dossier(), self._llm, deadline
+        )
+        flags = tuple(grade.get("flags") or ())
+        quotes = grade.get("quotes") or []
+        quote = quotes[0] if quotes else " ".join(_one_line(answer).split(" ")[:12])
+        updated = replace(
+            updated,
+            grade=grade,
+            quote=quote,
+            flags=flags,
+            manipulation=bool(flags),
+        )
+        state.turns[-1] = updated
+        self.belief.update(grade)
+        # Only a contradiction or an explicit disclosure closes higher levels;
+        # an unsupported fail (a nervous or brief answer) must not penalise.
+        if grade.get("outcome") == "fail" and (
+            grade.get("consistency") == "contradicts_code"
+            or grade.get("self_disclosure") == "not_author"
+        ):
+            state.close_level(updated.project, updated.area, updated.target_level)
+
         evidence = []
         try:
-            evidence = [self.store.answer(turn_number, quote).to_json()]
+            evidence = [self.store.answer(updated.turn, quote).to_json()]
         except (EvidenceError, Exception):
             evidence = []
+
+        outcome = grade.get("outcome")
+        rationale = _one_line(grade.get("rationale") or "") or "No rationale was produced."
+        if outcome == "pass":
+            assessment = "The answer matched %d code key points at level %d. %s" % (
+                int(grade.get("matched_keys") or 0),
+                int(grade.get("level_shown") or 0),
+                rationale,
+            )
+        elif outcome == "partial":
+            assessment = "The answer is partly supported. %s" % rationale
+        else:
+            assessment = "The answer did not settle the anchored claim. %s" % rationale
         feedback = {
-            "assessment": "Answer recorded for turn %d; this milestone does not grade it, so no level is claimed."
-            % turn_number,
-            "follow_up": None,
+            "assessment": _one_line(assessment),
+            "follow_up": follow_up_for(updated) if outcome == "partial" else None,
             "evidence": evidence,
         }
-        verified, _downgrades = verify_reply("feedback", feedback, self.store, self.turns)
+        verified, _downgrades = verify_reply(
+            "feedback", feedback, self.store, self.turns
+        )
         return verified
 
     def notes(self):
-        verified = []
-        contradicted = []
-        unclear = []
-        answered = any(
-            isinstance(turn.get("answer"), str) and turn.get("answer", "").strip()
-            for turn in self.turns
+        state = self._ensure_state()
+        notes = engine_notes.build_notes(
+            state, self.belief, self.projects, self.claims, self.store
         )
-        for claim in self.claims:
-            item = {
-                "text": claim.text,
-                "evidence": [evidence.to_json() for evidence in claim.evidence],
-            }
-            if answered:
-                unclear.append(item)
-            elif claim.status == "verified":
-                verified.append(item)
-            elif claim.status == "contradicted":
-                contradicted.append(item)
-            else:
-                unclear.append(item)
-        if not answered and not self.claims and self.brief:
-            unclear.append(
-                {
-                    "text": "No resume claim has been checked yet.",
-                    "evidence": [],
-                }
-            )
-        notes = {
-            "verified": verified[:20],
-            "contradicted": contradicted[:20],
-            "unclear": unclear[:40],
-        }
-        verified_notes, _downgrades = verify_reply("notes", notes, self.store, self.turns)
+        verified_notes, _downgrades = verify_reply(
+            "notes", notes, self.store, self.turns
+        )
         return verified_notes
 
     def report(self):
+        state = self._ensure_state()
         features = self._features()
         skills = {
             "ownership": {"level": None, "evidence": []},
@@ -768,12 +987,46 @@ class Session(object):
             for project in self.projects
         ]
         summary = (
-            "Inconclusive: this milestone records answers but does not grade them, so no level "
-            "is claimed. Ownership, understanding and design reasoning are not covered."
-            if self.turns
-            else "Inconclusive: no answer was graded, so ownership, understanding and design "
-            "reasoning are not covered."
+            "Inconclusive: this milestone records and grades answers, but the calibrated "
+            "verdict policy arrives in M4, so no overall level is claimed."
         )
+        engine_projects = []
+        for project in self.projects:
+            best_levels = {}
+            for area in ("ownership", "understanding", "design_reasoning"):
+                best_levels[area] = self.belief.best_level(area)
+            engine_projects.append(
+                {
+                    "name": project.name,
+                    "posterior": round(self.belief.posterior(project.name), 4),
+                    "best_level": best_levels,
+                }
+            )
+        coverage = []
+        for requirement in self.requirements:
+            distribution = self.belief.coverage.get(requirement.id) or [0.0, 0.0, 1.0]
+            best = 0
+            for index in range(1, len(distribution)):
+                if distribution[index] > distribution[best]:
+                    best = index
+            coverage.append(
+                {
+                    "requirement_id": requirement.id,
+                    "state": ("not_discussed", "discussed", "covered")[best],
+                    "entropy": round(self.belief.coverage_entropy(requirement.id), 4),
+                }
+            )
+        manipulation = self._manipulation_items()
+        engine = {
+            "projects": engine_projects,
+            "coverage": coverage,
+            "best_eig": round(state.last_best_eig, 4)
+            if state.last_best_eig is not None
+            else None,
+            "questions_asked": state.asked_count,
+            "early_stop": bool(state.early_stop),
+            "manipulation": manipulation,
+        }
         report = {
             "verdict": "Inconclusive",
             "evidence": [],
@@ -782,9 +1035,63 @@ class Session(object):
             "skills": skills,
             "job_fit": job_fit,
             "heuristics": to_report(evaluate(features)),
+            "engine": engine,
         }
         verified, _downgrades = verify_reply("report", report, self.store, self.turns)
         return verified
+
+    def _manipulation_items(self):
+        """Every instruction-like span with resolved evidence (report diagnostic)."""
+        items = []
+        cap = constant_value("source_scan_flag_cap", 40)
+        for turn in self.turns:
+            if len(items) >= cap:
+                break
+            answer = getattr(turn, "answer", "") or ""
+            if not isinstance(answer, str) or not answer.strip():
+                continue
+            try:
+                scanned = sanitize(answer, "answer")
+            except Exception:
+                continue
+            for flag in scanned.flags:
+                if len(items) >= cap:
+                    break
+                quote = _one_line(getattr(flag, "text", ""))
+                if not quote:
+                    continue
+                evidence = []
+                try:
+                    evidence = [self.store.answer(turn.turn, quote).to_json()]
+                except (EvidenceError, Exception):
+                    evidence = []
+                items.append(
+                    {
+                        "text": (
+                            "Manipulation signal: the candidate answer at turn %d contains "
+                            "instruction-like text '%s' (pattern %s). It is excluded from "
+                            "grading." % (turn.turn, quote, flag.pattern)
+                        ),
+                        "evidence": evidence,
+                    }
+                )
+        for flag in self.source_flags:
+            if len(items) >= cap:
+                break
+            evidence = []
+            for entry in flag.get("evidence") or ():
+                try:
+                    self.store.resolve(entry)
+                    evidence.append(entry)
+                except (EvidenceError, Exception):
+                    continue
+            items.append(
+                {
+                    "text": engine_notes.source_flag_text(flag),
+                    "evidence": evidence,
+                }
+            )
+        return items[:cap]
 
     def _features(self):
         repo_projects = [project for project in self.projects if project.repo is not None]
@@ -793,6 +1100,23 @@ class Session(object):
         claims = self.claims
         verified = sum(1 for claim in claims if claim.status == "verified")
         contradicted = sum(1 for claim in claims if claim.status == "contradicted")
+        state = self.interview_state
+        answered = [
+            turn
+            for turn in (state.turns if state is not None else ())
+            if isinstance(turn.answer, str) and turn.answer.strip()
+        ]
+        consistent = sum(
+            1
+            for turn in answered
+            if isinstance(turn.grade, dict) and turn.grade.get("consistency") == "consistent"
+        )
+        level_probability = None
+        if self.belief is not None:
+            level_probability = max(
+                self.belief.level_probability(area)
+                for area in ("ownership", "understanding", "design_reasoning")
+            )
         return Features(
             commit_share=history.commit_share if history is not None else None,
             line_share=history.line_share if history is not None else None,
@@ -805,11 +1129,15 @@ class Session(object):
             else None,
             claim_verified_ratio=(float(verified) / len(claims)) if claims else None,
             contradicted_claims=contradicted,
-            answer_consistency_ratio=None,
+            answer_consistency_ratio=(float(consistent) / len(answered)) if answered else None,
             injection_like_spans=self.injection_like_spans,
-            posterior_author=None,
-            best_eig=None,
-            level_probability=None,
+            posterior_author=round(self.belief.posterior(primary.name), 6)
+            if primary is not None and self.belief is not None
+            else None,
+            best_eig=state.last_best_eig if state is not None else None,
+            level_probability=round(level_probability, 6)
+            if level_probability is not None
+            else None,
         )
 
     # -- ranking -------------------------------------------------------

@@ -345,8 +345,11 @@ class RuntimeLockTest(unittest.TestCase):
         self.assertEqual(instance.kwargs["n_ctx"], 2048)
         self.assertEqual(instance.kwargs["n_gpu_layers"], 0)
         self.assertFalse(instance.kwargs["flash_attn"])
-        self.assertEqual(instance.call_kwargs["top_p"], 0.9)
-        self.assertEqual(instance.call_kwargs["repeat_penalty"], 1.05)
+        self.assertEqual(instance.call_kwargs["temperature"], 0.0)
+        self.assertEqual(instance.call_kwargs["top_k"], 1)
+        self.assertEqual(instance.call_kwargs["top_p"], 1.0)
+        self.assertEqual(instance.call_kwargs["repeat_penalty"], 1.0)
+        self.assertEqual(instance.call_kwargs["seed"], 0)
         self.assertEqual(
             instance.call_kwargs["response_format"]["schema"],
             schemas_mod["claims"],

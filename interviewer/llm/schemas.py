@@ -65,6 +65,32 @@ _QUESTION = {
     },
 }
 
+_GRADE = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [
+        "level_shown",
+        "consistency",
+        "self_disclosure",
+        "matched_keys",
+        "quotes",
+        "rationale",
+    ],
+    "properties": {
+        "project": {"type": "string", "maxLength": MAX_TEXT},
+        "area": {"enum": ["ownership", "understanding", "design_reasoning", "job_fit"]},
+        "target_level": {"type": "integer", "minimum": 1, "maximum": 4},
+        "level_shown": {"type": "integer", "minimum": 0, "maximum": 4},
+        "consistency": {
+            "enum": ["consistent", "contradicts_code", "unsupported", "not_applicable"]
+        },
+        "self_disclosure": {"enum": ["none", "not_author"]},
+        "matched_keys": {"type": "integer", "minimum": 0, "maximum": 8},
+        "quotes": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+        "rationale": {"type": "string", "maxLength": 400},
+    },
+}
+
 CALL_SCHEMAS = {
     "claims": {
         "type": "object",
@@ -94,4 +120,5 @@ CALL_SCHEMAS = {
             "questions": {"type": "array", "items": _QUESTION, "maxItems": 10}
         },
     },
+    "grade": _GRADE,
 }

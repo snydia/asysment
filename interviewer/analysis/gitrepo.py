@@ -111,6 +111,23 @@ class GitRepo(object):
             result.append(Commit(parts[0], parts[1], parts[2], parts[3], parts[4]))
         return result
 
+    def messages(self):
+        """Return ``{sha: full_message}`` for the first-parent log."""
+        fmt = "%x1e%H%x1f%B"
+        code, out = self._run(["log", "--first-parent", "--format=" + fmt, "main"])
+        if code != 0:
+            return {}
+        result = {}
+        for record in out.decode("utf-8", "replace").split("\x1e"):
+            record = record.strip("\n")
+            if not record:
+                continue
+            sha, separator, message = record.partition("\x1f")
+            sha = sha.strip()
+            if separator and sha:
+                result[sha] = message
+        return result
+
     def commit_count(self):
         code, out = self._run(["rev-list", "--count", "main"])
         if code != 0:

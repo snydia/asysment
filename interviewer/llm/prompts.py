@@ -17,6 +17,7 @@ _KIND_TASKS = {
     "feedback": "Write a short, neutral feedback note grounded in the supplied facts.",
     "notes": "Sort the supplied observations into verified, contradicted or unclear.",
     "report": "Assess only what the supplied evidence shows. Say Inconclusive when it is not enough.",
+    "grade": "Grade the candidate answer against the supplied code key points. Use only the supplied facts and closed labels.",
 }
 
 

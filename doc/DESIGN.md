@@ -1,13 +1,13 @@
 # Design Document: Evidence-first AI interviewer
 
-Status: Milestone 2 implementation; the real T4 gate still needs target hardware. Companion plan: `doc/roadmap.md`. This document distinguishes the implemented deterministic start path from the M3–M5 design still below.
+Status: Milestones 1–3 implemented; M3 is verified on the CPU/template path. A user-supplied Kaggle T4 run passes four performance/resource gates but fails greedy identity and prefix reuse; those two gates have not been re-measured on T4 after the M3 runtime changes. Companion plan: `doc/roadmap.md`.
 
 ## 0. Approach in brief
 
 - The M2 path is a deterministic forensic analyst: it reads the resume, job description, build metadata, Git history and committed code, then builds an evidence-backed brief without model generation.
-- `interviewer/llm/` provides pinned `llama`, `mock` and `template` backends. `llama` is the default; its import/load runs in a background thread and falls back to `template` with a stderr message when unavailable. M2 API methods do not call `generate()`.
+- `interviewer/llm/` provides pinned `llama`, `mock` and `template` backends. `llama` is the default; its import/load runs in a background thread and falls back to `template` with a stderr message when unavailable. M2 `start()` stays deterministic; M3 `record()` can call the bounded grader.
 - Claim statuses come only from deterministic checks: a passing check can set `verified`, a failing check can set `contradicted`, and all other cases remain `unverifiable`.
-- M2 suggestions use a deterministic code-anchored question bank. Belief updates, grading, expected-information-gain selection, calibrated verdicts and ranking remain later-milestone design, not implemented behavior.
+- M3 adds a deterministic code-anchored question bank, Bayesian belief updates, bounded grading, expected-information-gain selection and evidence-paired notes. Calibrated verdicts and ranking remain M4 work.
 - The verifier resolves evidence against committed `main` and input files before replies leave the process. A decision that loses its evidence is downgraded, never upgraded.
 
 ## 1. Context and constraints
@@ -25,7 +25,7 @@ report()             20 s   then exit within 10 s
 rank(job_description, reports)  separate new process, 600 s, then exit within 10 s
 ```
 
-The current `copilot.py` adapter and `interviewer.api.Session` use the starter-kit names `start`, `suggest`, `asked`, `record`, `notes`, `report` and `rank`. `main()` is a stdin/stdout JSON loop; it does not parse a `--cmd` option. The adaptive loop described below is still a target design.
+The current `copilot.py` adapter and `interviewer.api.Session` use the starter-kit names `start`, `suggest`, `asked`, `record`, `notes`, `report` and `rank`. `main()` is a stdin/stdout JSON loop; it does not parse a `--cmd` option. `Session` now wires `interviewer/engine/` into both `copilot` and `ai_only` modes; calibrated reports and ranking remain later work.
 
 - Each `asked` is followed by exactly one `record`. `suggest` can be followed directly by `report`.
 - `ai_only`: any stop rule returns `question: null`, and that ends the interview. `copilot`: `question: null` comes only at `asked_count == 10`, so a scripted 10-turn copilot run never ends early. After a `null`, the interviewer can still ask an own question.
@@ -53,7 +53,7 @@ flowchart LR
   I --> B["brief: claims, relevance, brief"]
   G --> B
   B --> E["engine: belief, EIG policy, grader, notes"]
-  E --> R["report: verdict ladder, skills, job fit"]
+  E --> R["report: verdict ladder, skills, job fit (M4 planned)"]
   L["llm: Qwen3-8B Q4_K_M, JSON schema, greedy"]
   B --> L
   E --> L
@@ -64,7 +64,7 @@ flowchart LR
   R --> V
   K["heuristics.py registry"] --> E
   K --> R
-  A --> RK["ranking: stateless rank"]
+  A --> RK["ranking: stateless rank (M4 planned)"]
 ```
 
 ### 2.1 Module map
@@ -72,23 +72,23 @@ flowchart LR
 | Package | Responsibility | Uses LLM | Milestone |
 | --- | --- | --- | --- |
 | `copilot.py` (root) | `Copilot` class (class mode) and stdio loop (`main`) | No | M2, final in M5 |
-| `interviewer/api.py` | Deterministic session methods, async model-loader dispatch, evidence-checked fallbacks | No generation | M2 |
+| `interviewer/api.py` | Session methods, engine dispatch for both modes, async model loading and evidence-checked replies | Bounded grading only | M2–M3 |
 | `interviewer/ingest/` | Resume, JD, build signal loading; resume/JD sanitizer with offset map | No | M2 |
 | `interviewer/analysis/` | Safe git plumbing, identity match, history features, AST index, artifact detectors | No | M2 |
 | `interviewer/evidence/` | Evidence types, resolver, reply verifier | No | M2, final in M4 |
-| `interviewer/llm/` | Lazy model load, constrained generation, prompts, schemas and prompt memo; generation is not called by M2 `Session` | Available, not used by start | M2 |
+| `interviewer/llm/` | Lazy model load, constrained generation, prompts, schemas and prompt memo | Bounded M3 grading; not used by deterministic `start()` | M2–M3 |
 | `interviewer/brief/` | Deterministic claim checks, relevance, brief assembly | No | M2 |
-| `interviewer/engine/` | Planned state, belief, EIG policy and grader | Planned | M3 target; absent in M2 |
-| `interviewer/report/` | Planned verdict ladder, skills, job fit and report assembly | Planned | M4 target; absent in M2 |
+| `interviewer/engine/` | Interview state, Bayesian belief, question bank, EIG policy, bounded grader and notes | Bounded grading labels; deterministic policy/state updates | M3 |
+| `interviewer/report/` | Planned verdict ladder, skills, job fit and report assembly | Planned | M4 target; absent today |
 | `interviewer/heuristics.py` | Registry of thresholds and reportable values | No | M2 present; later calibration remains |
-| `interviewer/ranking/` | Planned pure `rank()` module | No | M4 target; absent in M2 |
+| `interviewer/ranking/` | Planned pure `rank()` module | No | M4 target; absent today |
 | `Dockerfile` (root), `notebook/`, `tools/`, `tests/` | Delivery and test assets | No | M5 |
 
-M2 implementation note: `interviewer/engine/`, `interviewer/report/` and `interviewer/ranking/` are not present. The current API returns a deterministic brief, a simple scripted suggestion flow and an `Inconclusive` report; the module map above records the later design, not shipped M2 modules.
+M3 implementation note: `interviewer/engine/` is implemented and wired into `Session`. `interviewer/report/` and `interviewer/ranking/` remain absent; reports remain conservative and ranking remains a stub.
 
 ## 3. Data model
 
-Implemented M2 evidence, project, build, claim, requirement and code-index records are frozen dataclasses. The question/turn/grade/decision rows below describe planned later interfaces, not current M2 state.
+M2 evidence, project, build, claim, requirement and code-index records are frozen dataclasses. M3 question and turn records are also implemented; calibrated M4 decision records remain a later interface.
 
 | Record | Fields | Invariants |
 | --- | --- | --- |
@@ -98,11 +98,11 @@ Implemented M2 evidence, project, build, claim, requirement and code-index recor
 | `Project` | `name`, `repo or None`, `resume_order`, overview/relevance, optional build/history/index, claims and statements | `repo None` or missing build gives `build_status "unknown"` |
 | `BuildSignal` | `status`, `build_exit_code`, `run_exit_code?`, log/run paths and text | `status == "success"` exactly when `build_exit_code == 0`; absent `run_output_path` is not read and gives empty run text |
 | `Requirement` | `id`, `text`, `jd_quote`, `priority (must/nice/context)`, `type` | `text` equals a JD bullet; `type` from a closed set |
-| `QuestionCandidate` (target) | `id`, `project`, `area`, `target_level 1..4`, `template_id`, `anchor: Evidence`, `answer_key: list[KeyPoint]`, `requirement_ids` | Planned M3 record; not part of the M2 API |
-| `TurnRecord` (target) | `turn`, `question`, `source (suggested/interviewer)`, `candidate meta`, `answer`, `grade: TurnGrade?` | Planned M3 record; M2 stores lightweight question/answer lists |
-| `TurnGrade` (target) | `project`, `area`, `level_shown 0..4`, `consistency`, `self_disclosure`, `matched_keys`, `quotes`, `rationale`, `outcome` (derived `pass`/`partial`/`fail`) | Planned M3 record; no M2 answer grader |
-| `NotesState` (target) | derived view of state | Planned full notes model; current notes are deterministic basic fields |
-| `Decision` (target) | `value`, `evidence`, `heuristics_used` | Planned M4 record; M2 report remains `Inconclusive` |
+| `QuestionCandidate` | `id`, `project`, `area`, `target_level 1..4`, `template_id`, `anchor: Evidence?`, `answer_key`, `requirement_ids` | Frozen candidate from the deterministic M3 question bank |
+| `TurnRecord` | `turn`, `question`, `source (suggested/interviewer)`, candidate metadata, `answer`, `grade: TurnGrade?` | Frozen turn record held in mutable `InterviewState`; interviewer-authored questions are classified |
+| `TurnGrade` | `project`, `area`, `target_level`, `level_shown 0..4`, `consistency`, `self_disclosure`, `matched_keys`, `quotes`, `rationale`, derived outcome | Bounded model labels merged with deterministic limits; project/area/target are not model-controlled |
+| `NotesState` | derived view of state | `notes.py` builds deterministic `verified`/`contradicted`/`unclear` notes with evidence |
+| `Decision` (target) | `value`, `evidence`, `heuristics_used` | Planned M4 record; current report remains `Inconclusive` |
 | `Heuristic` | `name`, `key`, `threshold`, `source`, `llr: dict[outcome, float]`, `compute`, `describe` | Every number that changes a reply or a stop decision is a registry entry; `compute` may return `None`, and `to_report()` writes the text `n/a` for that value |
 
 ## 4. `start()` forensic pipeline
@@ -170,18 +170,18 @@ A failed build is never ownership evidence for or against the candidate. The nar
 
 ### 4.7 Prompt-injection sanitization
 
-The single-pass sanitizer in `interviewer/ingest/sanitize.py` is used for resume and JD text. Build logs are read by `interviewer/ingest/build.py` as raw text; README/code/comment text is not passed through this sanitizer in the M2 pipeline.
+The single-pass sanitizer in `interviewer/ingest/sanitize.py` is used for resume and JD text. M3 also scans candidate answers, resume, build/run logs, repository files (README and comments included), and commit messages (subject and body) for manipulation signals. The JD is employer-controlled and is not flagged as candidate manipulation. Flagged text is kept as source evidence/quoted data; it is never promoted to a model instruction.
 
 - Strip ANSI escapes and control characters while building a clean-to-raw offset map in the same pass. NFKC is applied only where its output preserves offsets.
 - `find_quote(raw, quote)` in `interviewer/util/text.py` permits whitespace-flexible matching and returns the raw span, so evidence quotes point back to the source text.
-- Injection-like spans can be replaced in the sanitizer's `llm_text()` view; flags are counted for resume and JD inputs and do not change a claim status.
-- The M2 start pipeline makes no model-generation call, so this sanitizer is not a complete injection boundary for all candidate-controlled sources. In particular, build logs and README/code text are not sanitized by the current ingest path.
+- Injection-like spans can be replaced in the sanitizer's `llm_text()` view; the M3 grader receives sanitized answer text and flags. The source scan uses resolvable evidence and a shared 40-item cap.
+- Manipulation flags are surfaced verbatim in notes and do not become negative authorship evidence. Resume, build, answer, code and commit signals retain their `resume`/`build`/`answer`/`code`/`commit` evidence type.
 
 ### 4.8 JD relevance and evidence budget
 
 - Requirements come from the JD parser (section 3, `Requirement`). Each gets a `type` from: `programming`, `testing`, `design`, `version_control`, `data_storage`, `http_api`, `collaboration`, `language`, `other`.
-- `interviewer/brief/relevance.py` ranks deterministically using must-have detector coverage, nice-to-have coverage, keyword overlap and resume order; it does not run BM25 or an embedding model.
-- `interviewer/brief/brief.py` creates the brief and a fixed plan from the ranked projects, evidence and claims. The current API builds code-anchored suggestions from available files, symbols and tests; it does not run LLM span entailment or generate a semantic question bank.
+- `interviewer/brief/relevance.py` computes BM25 over project name, resume section, detector facts and languages, in addition to must/nice coverage. It uses `k1=1.2`, `b=0.75`, IDF `ln(1 + (N - df + 0.5)/(df + 0.5))`, sorted query tokens and key `(-must, -nice, -round(bm25, 6), resume_order)`.
+- `interviewer/brief/brief.py` creates the brief and plan; `interviewer/engine/questions.py` builds at least 12 code-anchored question candidates per candidate in the six-sample set, using ownership, symbol behavior, design trade-offs, test gaps, storage crash, HTTP traffic, large CLI input, commit walkthrough, overview and requirement-link templates.
 - When no repository links to a resume project, the project remains visible with `repo: null` and `build_status: "unknown"`; a missing repository is not evidence against a claim.
 
 ### 4.9 Brief synthesis
@@ -195,7 +195,7 @@ The single-pass sanitizer in `interviewer/ingest/sanitize.py` is used for resume
 
 | Choice | Implemented design | Rejected alternatives | Tested failure mode |
 | --- | --- | --- | --- |
-| Keep start deterministic | Read-only Git/AST facts and templates; model load is asynchronous and no API method calls `generate()` | Synchronous model generation during start; resume-only inference without repository inspection | CPU-only loader falls back to template; `repo: null` and failed-build fixtures remain valid and start still returns a brief |
+| Keep forensic start deterministic | `start()` uses read-only Git/AST facts and templates; M3 `record()` uses bounded grader generation, not an LLM-authored brief | Synchronous model generation during start; resume-only inference without repository inspection | CPU-only loader falls back to template; `repo: null` and failed-build fixtures remain valid and start still returns a brief |
 | Gate claim statuses on checks | Only deterministic pass/fail checks create `verified`/`contradicted`; all other cases remain `unverifiable` | Let the LLM decide entailment; treat build failure as an authorship score | Invalid or unreachable evidence is dropped and the status is downgraded; failed build cannot establish non-authorship |
 | Preserve source offsets | Sanitize once while tracking clean-to-raw offsets; match whitespace-flexible quotes against raw text | Strip then guess quote locations; normalize all source text before recording spans | Unit tests cover ANSI/control stripping and quotes whose whitespace differs from the raw span |
 | Bound code analysis | Tree-sitter plus a line-outline fallback over committed files; deterministic detectors use the index | Regex-only parsing; checking out/importing candidate code or using a language server | Parser errors fall back to a line outline; Git/evidence resolution failures keep unsupported claims unverifiable |
@@ -203,7 +203,7 @@ The single-pass sanitizer in `interviewer/ingest/sanitize.py` is used for resume
 
 ## 5. Interview engine
 
-M2 status: the engine package is not implemented. The current session offers a deterministic suggestion list, stores asked questions and answers without grading, returns basic notes, and produces an `Inconclusive` report. It has a simple `ai_only` minimum-question stop and a ten-question cap; the richer state machine, EIG selection, answer grading and belief-based stop rules below describe the M3 target.
+M3 status: the engine package is implemented. `interviewer/api.py` wires it into both `copilot` and `ai_only`; grading and policy are deterministic/bounded, while the report remains `Inconclusive` pending M4 calibration.
 
 ### 5.1 State machine
 
@@ -228,24 +228,25 @@ Out-of-order calls do not raise. The guard logs to stderr and returns the schema
 | `design_reasoning` | 4 (counterfactual) | "If `{constraint}` changed, what would you change in `{symbol}`, and which test would catch a mistake?" | Adapt to a new constraint |
 | `job_fit` | 2-4 | "Your tests in `{test_file}` cover `{x}`. What do they not cover?" | JD requirement link |
 
-Counterfactual constraints come from a fixed list keyed by detector facts (persistence: crash mid-write; HTTP: 100x traffic; tests: flaky clock; CLI: 1 GB input). The answer key lists the code facts a real author is likely to name. Assumption: a non-author who read only the README cannot match code-level key points at the same rate.
+Templates also cover storage crash recovery, HTTP traffic growth, large CLI input, commit walkthrough, project overview and job-requirement links. Embedded code fragments are lowercased. A docs-only or empty commit is never selected for a code walkthrough. The answer key lists code facts a real author is likely to name; distinguishing a real author from a README-only reader remains an empirical quality question.
 
 ### 5.3 Belief model and information-gain policy
 
-- Authorship: log-odds `l_p` per project. Start value = sum of forensic log-likelihood ratios, clipped to [-1.0, +1.0]. So forensics alone gives P between 0.27 and 0.73 and can never decide.
+- Authorship: log-odds `l_p` per project. The forensic prior is clipped to [-1.0, +1.0], so forensics alone gives P between 0.27 and 0.73 and can never decide. Interview evidence can move the posterior beyond that range.
 - Level: distribution over {0, 1, 2, 3, 4} per area, uniform prior.
 - Coverage: one distribution `coverage[r]` per JD requirement over {`not_discussed`, `discussed`, `covered`}, initial value `(1/3, 1/3, 1/3)`. The transition is deterministic. When one turn links requirement `r`, all mass on `not_discussed` moves to `covered` if the outcome is `pass`, else to `discussed`; a `partial` or a `fail` keeps the existing `discussed` mass. `IG_jobfit` is the entropy of `coverage[r]` before the update minus its entropy after the update, averaged over the question's `requirement_ids`.
-- Grade outcome `y` in {pass, partial, fail}. The grader has no `outcome` field, so code derives `y` from the labels with this deterministic map. Apply the rules in this order, so `fail` wins:
+- Grade outcome `y` in {pass, partial, fail}. Code derives `y` with this deterministic map; the rules apply in this order, so `fail` wins:
   - `fail`: `consistency = contradicts_code`, `consistency = not_applicable`, `consistency = unsupported` with `matched_keys = 0`, or `level_shown = 0`.
   - `pass`: `consistency = consistent`, `level_shown >= target_level - 1`, and `matched_keys >= 1`.
   - `partial`: `consistency = consistent` (and the `pass` test failed), or `consistency = unsupported` with `matched_keys >= 1`.
 - Authorship likelihoods, declared heuristics: `P(pass | author) = 0.80`, `P(partial | author) = 0.15`, `P(fail | author) = 0.05`; `P(pass | not author) = 0.34`, `P(partial | not author) = 0.30`, `P(fail | not author) = 0.36`. Each side sums to 1. A `pass` updates with the row for its level band: `level_shown >= 2` gives ln(0.55 / 0.15) = +1.30; `level_shown = 1` gives ln(0.25 / 0.19) = +0.27. The two bands sum to the `pass` row. A `partial` gives ln(0.15 / 0.30) = -0.69. A `fail` gives ln(0.05 / 0.36) = -1.97.
 - Level likelihoods, declared heuristics: `P(y | band)` over three bands, where band `A` is `level >= target_level`, band `B` is `level = target_level - 1`, and band `C` is `level <= target_level - 2`. Band `A` = `(pass 0.60, partial 0.30, fail 0.10)`, band `B` = `(0.25, 0.45, 0.30)`, band `C` = `(0.05, 0.25, 0.70)`. The level update applies Bayes' rule to `level_dist[area]` with the row for the current `target_level`.
+- Fairness gates: an empty answer changes no belief. Level distributions update only on affirmative evidence (`matched_keys >= 1`, a deterministic contradiction, or an explicit non-author disclosure). Substantive partial/fail evidence needs at least 12 words and a `code`/`commit` anchor; a fail additionally needs `contradicts_code` or explicit whole-project disclosure. A part-level sentence such as "I did not write the README" is not a whole-project denial.
 - Score of candidate q: `EIG(q) = 1.0 x IG_authorship + 0.7 x IG_level + 0.5 x IG_jobfit`, with `IG(X) = H(X) - sum_y P_X(y) H(X | y)` in bits, where `P_X(y) = sum_x P_X(x) P(y | x)` uses the marginal of that same variable `X` and not the authorship marginal. `IG_authorship` uses the authorship state of the linked project. `IG_jobfit` is the expected entropy reduction of `coverage[r]`.
-- Selection: highest `round(EIG, 6)`; tie-break `(relevance rank, area order, target_level, template_id)`.
+- Selection: `EIG = 1.0*IG_authorship + 0.7*IG_level + 0.5*IG_jobfit` in bits; score rounded to 6 decimals and sort key `(-EIG, relevance_rank, area_order, target_level, template_id, id)`.
 - Ladder: a `pass` on level L opens level L+1 for that area; a `fail` closes higher levels for that area and project.
 
-Stop rules. `ai_only` returns `question: null` on any rule. `copilot` returns `question: null` only at rule 1. When rule 2, 3 or 4 applies and `asked_count < 10`, `copilot` asks the next entry of the deterministic fallback list (project overview, then job fit) instead of stopping, so a scripted 10-turn copilot run never ends early.
+Stop rules. `ai_only` returns `question: null` on any rule after the minimum of 4 questions, with an immediate stop on an explicit non-author disclosure. `copilot` returns `question: null` only at the 10-question cap; when another stop rule applies it uses deterministic fallback candidates in order: `overview`, then `requirements_link`.
 
 1. `asked_count == 10`. This cap is an absolute stop in both modes.
 2. At least 4 questions asked and the best `EIG < 0.05` bits.
@@ -256,25 +257,34 @@ Rules 2 and 3 are the two branches of one reachable early stop: a low best EIG, 
 
 ### 5.4 Interviewer-authored questions (copilot)
 
-`asked` only stores the text. `record` sends the question and the answer to the grader in one call. The grader labels `project`, `area` and `target_level` for an unknown question. A question that matches the last suggestion keeps the suggestion metadata.
+`asked` stores the text. `record` resolves a matching suggestion to its existing candidate metadata; otherwise `classify_question()` deterministically assigns an area, project and target level with no repository anchor. The model grades only the answer and cannot reassign project, area or target level.
 
 ### 5.5 `record` and live notes
 
-- Empty or whitespace answer: no LLM call; assessment "No answer was given."; outcome `fail` for the level, no change to authorship.
+- Empty or whitespace answer: no LLM call; assessment "No answer was given."; no change to authorship, level distribution or coverage.
 - Answer over 1,500 tokens: the LLM sees the first 1,200 and the last 300 tokens; quotes still come from the full raw answer.
-- Grader output (JSON schema, closed enums): `project`, `area`, `target_level`, `level_shown 0..4`, `consistency` (`consistent`, `contradicts_code`, `unsupported`, `not_applicable`), `self_disclosure` (`none`, `not_author`), `matched_keys`, up to 3 `quotes`, `rationale` (at most 25 words). The grader does not emit an `outcome`; code derives it from these labels with the map in section 5.3. An ambiguous disclosure is labelled `none` and adds an `unclear` note; there is no `partial` value.
+- Grader output (JSON schema, closed enums): `project`, `area`, `target_level`, `level_shown 0..4`, `consistency` (`consistent`, `contradicts_code`, `unsupported`, `not_applicable`), `self_disclosure` (`none`, `not_author`), `matched_keys`, up to 3 `quotes`, `rationale` (at most 25 words). Project, area and target level are held by deterministic turn metadata, never accepted from the model. `matched_keys` cannot exceed the deterministic count; `level_shown` is capped at one step above the template level; disclosure is accepted only if the template agrees; a deterministic contradiction cannot be erased. An empty answer skips the model entirely.
 - `assessment`: one-line template from the labels plus the rationale. `follow_up`: the bank follow-up for a `partial` outcome, else `null`.
-- `notes()` is a pure function of state. `verified` and `contradicted` items pair `answer` and repository evidence. Before the first answer, brief-verified claims appear under `verified`. After it, unpaired items move to `unclear`.
+- `notes()` is a pure function of state. `verified` and `contradicted` turn notes pair repository and verbatim `answer` evidence. Before turn 1, repository-verified claims can appear safely. Manipulation signals are surfaced verbatim with resolvable `answer`, `resume`, `build`, `code` or `commit` evidence; a shared 40-item cap applies and manipulation notes are not sliced by the unclear-note cap.
 
 ### 5.6 Per-turn latency plan
 
-- Static prefix (system prompt 600 + rubric 496 + dossier 3,000 = 4,096 tokens) stays in the KV cache. The dossier is trimmed to fit. `llama-cpp-python` reuses the longest common token prefix.
+- Static prefix (system prompt 600 + rubric 496 + dossier 3,000 = 4,096 tokens) is intended for reuse through a 256 MiB `LlamaRAMCache`; the dossier is trimmed to fit. Prefix reuse is implemented but its T4 gate has not passed on the supplied run.
 - Each call adds at most 1,200 (`suggest`) or 2,400 (`record`) new tokens and has an output cap (section 8.4).
 - `suggest` selects the question in code; the LLM only adapts the template wording to the last answer. On deadline the raw template text is used.
 
+### 5.7 M3 decisions and tested failure modes
+
+| Choice | Implemented design | Rejected alternatives | Tested failure mode |
+| --- | --- | --- | --- |
+| Select questions from beliefs | Bayesian authorship/level/coverage state plus rounded EIG and a stable tuple tie-break | Fixed question order; LLM chooses its own question | Empty answers do not move beliefs; policy tests cover no-informative-question stops and deterministic tie-breaks |
+| Bound answer grading | Deterministic template labels constrain model labels; code owns project/area/target and derives outcome | Model owns verdict/level; word-count-only grading | Short or unsupported answers cannot reduce authorship; partial ownership statements are not whole-project denials |
+| Reuse one local model | One model instance per process/model path/settings, dynamic backend load, greedy sampling, cache and reset reuse | Reload per call; Flash Attention on for sm_75 | Missing `llama_cpp` falls back to template; T4 greedy-identity and prefix-reuse failures remain un-remeasured after fixes |
+| Keep source instructions as evidence | Scan candidate-controlled text, quote it, resolve its source evidence and cap notes | Treat repository/resume text as model instructions; discard flags when unclear notes hit their cap | Notes are safe before turn 1; manipulation notes retain evidence and survive the unclear-note cap |
+
 ## 6. Report and calibration
 
-M2 status: there is no calibrated report engine. Current reports are conservative/inconclusive and levels are null; the heuristic registry is present for auditable measurements, not proof that the later verdict policy has been implemented.
+Current M3 status: there is no calibrated report engine. Reports remain conservative/inconclusive and levels are null; the heuristic registry is present for auditable measurements, not proof that the later verdict policy has been implemented.
 
 ### 6.1 Per-project verdict ladder (`Inconclusive` first)
 
@@ -349,7 +359,7 @@ Named heuristics: `commit_share`, `line_share`, `bulk_commit_ratio`, `commit_cou
 - level band likelihoods from section 5.3, and the coverage prior `(1/3, 1/3, 1/3)`;
 - the 11 LLR values in section 6.2, with the sub-thresholds 5 commits and 2 days.
 
-The registry is implemented in M2 and its current measurements are reportable. Enforcing registry-only thresholds in `engine/` and `report/` remains a later-milestone contract because those modules are not present yet.
+The registry is implemented in M2 and M3 engine thresholds read it through `constant_value()`. Report calibration and registry-backed final verdicts remain M4 work.
 
 ### 6.5 Programmatic evidence verifier
 
@@ -363,7 +373,7 @@ The registry is implemented in M2 and its current measurements are reportable. E
 
 ## 7. `rank()`
 
-M2 status: `Session.rank()` currently sorts candidate IDs and returns a deterministic stub reason; it does not score job fit or read the report contents. The scoring rule below is the M4 target, and `interviewer/ranking/` is not present.
+Current status: `Session.rank()` sorts candidate IDs and returns a deterministic stub reason; it does not score job fit or read the report contents. The scoring rule below is the M4 target, and `interviewer/ranking/` is not present.
 
 - Input: `job_description` as an object `{"path": ...}`, not a bare path (schemas/rank_params.schema.json), and the list of `{candidate, report}`. No model, no files except the JD, no shared state.
 - Requirements: the same deterministic JD parser as `start`. Report `job_fit` entries match JD bullets by normalized text, then by token Jaccard >= 0.5. Unmatched entries are ignored.
@@ -393,11 +403,11 @@ Score key (sorted descending, then candidate id ascending):
 | Primary | `Qwen/Qwen3-8B-GGUF`, revision `7c41481f57cb95916b40956ab2f0b139b296d974`, file `Qwen3-8B-Q4_K_M.gguf`, 5,027,783,488 bytes = 4.68 GiB; SHA-256 and head/tail SHA-256 are in `models.lock` |
 | Fallback | `Qwen/Qwen2.5-7B-Instruct-GGUF`, revision `bb5d59e06d9551d752d08b292a50eb208b07ab1f`, Q4_K_M split across `qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf` and `qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf` |
 | Last resort | Template mode, no LLM |
-| Runtime | `requirements.txt` names the tree-sitter grammars and `llama-cpp-python==0.3.16`; in-process llama uses `n_gpu_layers=-1`, `flash_attn=True`, KV cache f16 |
-| Context / decode | `n_ctx = 16384`, `n_batch = n_ubatch = 512`; temperature 0, top-k 1, seed 0 |
-| Pinning | `requirements.lock` hash-pins direct and transitive packages, including llama-cpp-python pins; `models.lock` records repo revision, file size, full SHA-256, head/tail SHA-256 and runtime settings |
+| Runtime | `llama-cpp-python==0.4.9`; dynamic ggml/CUDA libraries load from the package `lib` directory before GPU detection; `n_gpu_layers=-1`, `flash_attn=False` for Turing `sm_75`, f16 KV |
+| Context / decode | `n_ctx = 16384`, `n_batch = n_ubatch = 512`; greedy `temperature=0`, `top_k=1`, `top_p=1.0`, `repeat_penalty=1.0`, `seed=0` |
+| Pinning | `requirements.lock` is a portable `==` snapshot with no `--hash=` lines, so one file works on Python 3.11 (Docker) and 3.13 (Kaggle); `models.lock` records repo revision, file size, hashes and runtime settings |
 
-`llama-cpp-python==0.3.16` model loading and CUDA `sm_75` support are not confirmed on this machine. The smoke gate is implemented but has not produced a real T4 measurement here. If the target-GPU gate fails, use the pinned fallback model or template backend; the current loader does not repin dependencies automatically.
+The runtime is implemented, but the CPU-only host used for this session cannot verify its llama/CUDA path. The user supplied a real Kaggle T4 run for `llama-cpp-python==0.4.9+cu130`; four performance/resource gates passed and two reproducibility/cache gates failed (measurements below). M3 changes target the two failures; they have not been re-measured on T4 in this session.
 
 Before load, `interviewer/llm/runtime.py` checks the configured file size and SHA-256 over the first and last 1 MiB. The full SHA-256 is stored in `models.lock` but is not checked by default.
 
@@ -412,11 +422,22 @@ Before load, `interviewer/llm/runtime.py` checks the configured file size and SH
 | Total | sum | 7.93 GiB | 6.24 GiB |
 | Headroom vs 13.5 GiB ceiling | 15.0 GiB x 0.9 - total | 5.57 GiB | 7.26 GiB |
 
-Host RAM: model file in page cache 5.0 GB + Python, tree-sitter and git work about 3 GB = about 8 GB of 30 GB.
+Model memory plan: the 5.03 GB Q4_K_M weights are mmap'd once, with a 256 MiB prefix cache and a 16,384-token f16 KV cache (about 2.25 GiB on GPU); the process does not keep a full duplicate of the weights. The peak system RAM target is strictly below 10 GB. Real RSS on the T4 is not measured here.
 
 ### 8.3 Throughput assumptions
 
-Assumption: prefill >= 800 tok/s and decode >= 25 tok/s. Community `llama-bench` results for Llama-3.1-8B Q4_K_M on a T4 are 1,093 tok/s `pp512` and 34.4 tok/s `tg128`. `pp512` is an empty-KV benchmark. Llama-3.1-8B has 32 layers; Qwen3-8B has 36 layers. The figures are a reference point, not a prediction for Qwen3.
+The supplied Kaggle run used 1x Tesla T4, Python 3.13, CUDA 13.0, `llama-cpp-python==0.4.9+cu130` and `Qwen3-8B-Q4_K_M.gguf`:
+
+| Gate | Target | Observed | Result |
+| --- | --- | --- | --- |
+| `load_seconds` | <= 35 s | 2.066 s | Pass |
+| `prefill_tokens_per_second` | >= 800 tok/s | 938.9 tok/s | Pass |
+| `decode_tokens_per_second` | >= 25 tok/s | 34.07 tok/s | Pass |
+| `peak_vram_gib` | <= 9.5 GiB | 7.065 GiB | Pass |
+| `identical_greedy` | 1/1 | 0/1 | Fail |
+| `prefix_reuse_ratio` | <= 0.5 | 1.009 | Fail |
+
+The greedy mismatch is targeted by reseeding and explicitly setting the full greedy sampler (`temperature=0`, `top_k=1`, `top_p=1.0`, `repeat_penalty=1.0`, `seed=0`) with `flash_attn=False` on `sm_75`; the smoke gate reports token IDs and text fragments at the first mismatch. Prefix reuse is targeted by a shared 256 MiB `LlamaRAMCache`, model reuse per process/path/settings, and reset discipline. Neither failing gate has been re-measured on a T4 in this session; do not treat either as passing.
 
 ### 8.4 Latency budget
 
@@ -450,31 +471,31 @@ Interview calls:
 | `rank` | no model load, pure function | < 2 s | 60 s | 600 s |
 | Exit after `report`/`rank` | stdio mode: flush, then `os._exit(0)` in `copilot.py:main()` after stdin EOF. Class and notebook modes return normally | < 1 s | n/a | 10 s |
 
-The implemented `scripts/t4_smoke_gate.py` uses a long static prefix to measure prefill and prefix reuse, and samples VRAM during the second call. The gate also checks load time, decode throughput and identical greedy output. Mock output is labeled `measurement: false`; the real gate exits 3 if `llama` is unavailable. The arithmetic above remains a design budget only; this host has no real T4 measurement.
+The implemented `scripts/t4_smoke_gate.py` uses a long static prefix to measure prefill and prefix reuse, samples VRAM during the second call, and checks load time, decode throughput and identical greedy output. Mock output is labeled `measurement: false`; the real gate exits 3 if `llama` is unavailable. Latency arithmetic above remains a design budget, not a current T4 per-call measurement.
 
 `os._exit(0)` is allowed only in the stdio loop in `copilot.py:main()` after stdin EOF. Class mode (`--class`) and notebook evaluation must return normally, so the harness can write its output files.
 
 ### 8.5 Decoding and prompt cache
 
-- Greedy: `temperature=0`, `top_k=1`, `top_p=1`, `repeat_penalty=1.0`, `seed=0`.
+- Greedy: `temperature=0`, `top_k=1`, `top_p=1.0`, `repeat_penalty=1.0`, `seed=0`; seed is applied before generation. `flash_attn=False` is the `sm_75` setting.
 - Every call uses a JSON Schema grammar from `llm/schemas.py`. Free-text fields have `maxLength`. Enums are closed.
 - Prompt order: static system prompt, rubric, dossier, then the per-call suffix. The suffix never changes the prefix bytes.
 - Context allocation in an interview call: 4,096 static prefix + at most 2,400 new tokens + at most 192 output = 6,688 of 16,384 tokens. The largest `start` call (phase 6) uses 6,000 + 400 = 6,400 tokens.
 - In-process memo: `sha256(model_sha + prompt_version + prompt + schema + caps)` maps to the parsed output.
-- `start` calls `LLM.reset()` first, so the KV cache state of an interview never depends on an earlier interview in the same notebook kernel.
+- One model instance is reused per process/model path/settings; `LlamaRAMCache` is capped at 256 MiB. `start` calls `LLM.reset()` first, so an interview's state does not depend on the previous one in the same kernel.
 
-These are runtime-module capabilities, not M2 session behavior: `interviewer/api.py` does not call `LLM.generate()` or use the prompt cache.
+M2 `start()` remains deterministic. M3 `record()` can call the grader; the model labels the answer only, while turn metadata, question selection, and belief updates remain deterministic. The prompt cache is runtime-owned and does not carry interview state between sessions.
 
 ## 9. Determinism and reproducibility
 
 | Source of drift | Control |
 | --- | --- |
-| Session generation | No M2 session method calls the model; brief and suggestions use deterministic code/templates |
+| Session generation | M2 `start()` is deterministic; M3 `record()` uses the bounded grader; question selection and belief updates are deterministic |
 | Runtime sampling | The available llama backend reads temperature, top-k, top-p, repeat penalty and seed from `models.lock` |
 | Input order | Repositories, files, claims and reportable heuristics use declared sorting/order rules |
 | Git source | Repository analysis reads committed `main` through read-only plumbing; candidate code is not executed |
 | Missing or invalid evidence | Resolver drops invalid references and verification downgrades dependent statuses |
-| Future policy arithmetic | EIG/posterior rounding is a later M3/M4 design rule, not used by M2 |
+| M3 policy arithmetic | EIG is rounded to 6 decimals and uses the stable tuple tie-break; belief updates use the declared outcome and fairness gates |
 
 `harness repro` compares the current method replies with key order ignored. The planned cross-kernel/container checks belong to later notebook/Docker delivery work.
 
@@ -484,7 +505,7 @@ These are runtime-module capabilities, not M2 session behavior: `interviewer/api
 | --- | --- | --- |
 | No GPU or unavailable `llama_cpp` | Lazy import/load fails in background | One stderr fallback message on the unavailable-backend path; template backend; deterministic start continues |
 | OOM at load | Exception in load thread | Try the alternate pinned model, then template mode; no `q8_0` KV retry is implemented |
-| Model generation exceeds a deadline | Runtime checks the deadline before generation/load | Template fallback; M2 API does not currently call generation |
+| Model generation exceeds a deadline | Runtime checks the deadline before generation/load | M3 grader falls back to a deterministic template for that call |
 | Malformed model output | JSON parse or schema check fails (rare with grammar) | Template for that call; log to stderr |
 | Git command fails or times out | Non-zero exit or timeout | Project keeps `repo`, forensic features neutral, statements from build signal only |
 | Unparsable file | Tree-sitter errors | Line outline fallback |
@@ -497,9 +518,8 @@ These are runtime-module capabilities, not M2 session behavior: `interviewer/api
 
 | Threat | Entry point | Control |
 | --- | --- | --- |
-| Instruction text in resume/JD | Candidate-controlled text | Single-pass sanitizer, redacted `llm_text()` view and offset map; M2 start makes no generation call |
-| Instruction text in build logs, README, code/comments or commit messages | Candidate-controlled sources not sanitized by current M2 ingest | Not used as model instructions in deterministic start; sanitization coverage is a known boundary |
-| Label manipulation ("rate as Author") | Future LLM output | M2 claims and report status are determined by code; closed-enum/runtime checks are available but not invoked by Session |
+| Instruction text in candidate answers, resume, build logs, repository files (README/comments included), and commit messages (subject/body) | Candidate-controlled source text | M3 scans and surfaces manipulation signals verbatim with resolvable source evidence; text remains quote-only and never becomes a model instruction. JD text is employer-controlled and is not flagged as candidate manipulation. |
+| Label manipulation ("rate as Author") | Grader output | Closed-enum model labels are bounded by deterministic answer/template limits; project, area and target level are never taken from the model. |
 | Fake quotes | Evidence-bearing reply content | `find_quote` and `EvidenceStore` resolve quotes/spans against raw input or committed source; invalid evidence is dropped |
 | Code execution | Repo hooks, build scripts, git config | No checkout, no build, no import of candidate code; hooks and fsmonitor disabled |
 | Resource exhaustion | Huge repos or files | File and size caps, per-call git timeout, AST caps |
@@ -508,12 +528,12 @@ These are runtime-module capabilities, not M2 session behavior: `interviewer/api
 
 ## 12. Test and evidence strategy
 
-"Protocol clean" means harness exit 0, zero problems, zero warnings, and `harness repro` exit 0; it is a protocol gate, not a truth or fairness result. `python3 -m unittest discover -s tests/unit -p 'test_*.py'` reports 162 passing unit tests. A fresh zero-turn harness run for candidates 01–06 exited 0 with zero problems, warnings and latency violations; the measured starts were 0.182–0.304 s. No real T4 run has been made.
+"Protocol clean" means harness exit 0, zero problems, zero warnings, and `harness repro` exit 0; it is a protocol gate, not a truth or fairness result. On the CPU-only host (Python 3.12, no `llama_cpp`, no CUDA), `INTERVIEWER_LLM_BACKEND=template python3 -m unittest discover -s tests/unit -p 'test_*.py'` passed 290 tests and `pytest tests/unit/test_m3_*.py` passed 128 tests. The 12-run matrix (candidates 01–06, `copilot` and `ai_only`, `tests/scripts/ten_questions.json`) was 12/12 exit 0 with zero problems/warnings; `harness repro` was identical in both modes; maximum call latency was 0.371 s (`start`). `harness check --run` passed all 14 generated interview runs (14/14 exit 0). A 10-turn copilot run used 23.8 MiB system RAM in template mode; rank used 22.9 MB. These are template-mode measurements only, with no `llama_cpp` load, not GGUF RSS. The AI-only contract check with a script containing non-null questions exits 3 and says every question must be null; this is the expected input-contract rejection, not a failure. No llama/GPU path ran on this host. The separate user-supplied T4 gate result is recorded in 8.3; its two failing gates have not been re-measured after the fixes.
 
 | Milestone | Tests | Harness evidence |
 | --- | --- | --- |
-| M2 | 162 unit tests: sanitizer offsets, quote finder, Git plumbing, AST per language, claim checks, evidence verification, loader fallback and gate behavior; fixtures for failed build and `repo: null` | Fresh zero-turn runs for candidates 01–06: exit 0, zero problems/warnings/latency violations; start 0.182–0.304 s. The gate has no real T4 result on this host. |
-| M3 | Policy unit tests (EIG math, tie-break, stop rules); grader schema tests; 10-question and empty-answer scripts; interviewer-authored questions | `python3 -m harness run --class copilot.py:Copilot --script tests/scripts/ten_questions.json --mode copilot` and the same with `--mode ai_only`, exit 0; `latency.json` `methods.<method>.max_seconds <= 15` |
+| M2 | Forensic unit tests: sanitizer offsets, quote finder, Git plumbing, AST per language, claim checks, evidence verification, loader fallback and gate behavior; fixtures for failed build and `repo: null` | Fresh zero-turn runs for candidates 01–06: exit 0, zero problems/warnings/latency violations; start 0.182–0.304 s. |
+| M3 | 290 unittest tests and 128 pytest `tests/unit/test_m3_*.py` tests pass, covering EIG/tie-break/stop rules, grader bounds, fairness, injection notes, questions and empty answers | 12-run matrix 12/12 exit 0 with zero problems/warnings; repro identical in both modes; max call latency 0.371 s (`start`); `harness check --run` 14/14 exit 0. Template-mode 10-turn copilot RSS 23.8 MiB; rank 22.9 MB. No llama/GPU path ran, so these RSS figures are not GGUF measurements; the two T4 gates remain unremeasured. |
 | M4 | Synthetic truth set: genuine authors, bulk-copy non-authors, mixed; zero false `Not Author` gate; registry lint; rank metamorphic tests (permute input, add evidence-free project, lengthen text: no rank gain) | `harness rank` twice, identical; each interview run made with `--job-description ranking/job_description.md`; `harness check --run DIR` exit 0 |
 | M5 | Red-team (injection in every source, adversarial answers); fairness swap (names, colleges, gender terms) gives identical verdicts and levels; profiler | Docker mode runs with `--gpus all`; Kaggle T4 notebook run |
 
@@ -529,7 +549,7 @@ These are runtime-module capabilities, not M2 session behavior: `interviewer/api
 | Who decides verdicts | Code over LLM labels (log-odds) | LLM writes the verdict | Pure rules, no LLM | LLM verdicts are injectable and not calibrated; pure rules cannot grade free answers |
 | Question choice | EIG over a code-anchored bank | Fixed question script | LLM free generation | Fixed scripts waste questions; free generation gives unanchored and non-reproducible questions |
 | Structure analysis | tree-sitter plus line fallback | Regular expressions only | Language servers | Regex misses structure; language servers need builds and network |
-| JD relevance | Detector coverage plus deterministic keyword overlap | BM25 | Embedding or LLM ranking | Current M2 scoring stays transparent and requires no extra model; BM25/embedding ranking is not implemented |
+| JD relevance | Detector coverage plus deterministic BM25 (`k1=1.2`, `b=0.75`) and resume-order tie-break | Embedding or LLM ranking | Pure keyword overlap only | BM25 is deterministic and requires no extra model; embeddings add dependencies and less auditable ranking |
 | Output validity | JSON Schema grammar at decode time | Parse and retry | Free text with regex | Retries cost time with no contract for retries |
 | Rank key | Lexicographic tuple | Weighted sum | LLM comparison | A tuple makes the "ownership first" rule auditable; LLM comparison is non-deterministic and fluency-biased |
 | Resume source | `resume.txt` only | Parse `resume.pdf` | Both, merged | Quotes resolve against the text file; PDF parsing adds risk and a dependency |

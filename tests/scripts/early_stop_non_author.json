@@ -1,0 +1,17 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "question": null,
+      "answer": "I did not write any of this project. The repository is copied from a tutorial and I only renamed the files."
+    },
+    {
+      "question": null,
+      "answer": "I do not know the code well enough to explain how the parser stores a record."
+    },
+    {
+      "question": null,
+      "answer": "The design may keep the storage and the index separate, but I did not build that part."
+    }
+  ]
+}
