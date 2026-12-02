@@ -1,13 +1,13 @@
 # Design Document: Evidence-first AI interviewer
 
-Status: Milestones 1–3 implemented; M3 is verified on the CPU/template path. A user-supplied Kaggle T4 run passes four performance/resource gates but fails greedy identity and prefix reuse; those two gates have not been re-measured on T4 after the M3 runtime changes. Companion plan: `doc/roadmap.md`.
+Status: Milestones 1–4 implemented and verified on the CPU/template path. A user-supplied Kaggle T4 run passes four performance/resource gates but fails greedy identity and prefix reuse; those two gates have not been re-measured on T4 after the M3 runtime changes. M4 figures below are template-mode measurements, not GGUF/T4 measurements. Companion plan: `doc/roadmap.md`.
 
 ## 0. Approach in brief
 
 - The M2 path is a deterministic forensic analyst: it reads the resume, job description, build metadata, Git history and committed code, then builds an evidence-backed brief without model generation.
 - `interviewer/llm/` provides pinned `llama`, `mock` and `template` backends. `llama` is the default; its import/load runs in a background thread and falls back to `template` with a stderr message when unavailable. M2 `start()` stays deterministic; M3 `record()` can call the bounded grader.
 - Claim statuses come only from deterministic checks: a passing check can set `verified`, a failing check can set `contradicted`, and all other cases remain `unverifiable`.
-- M3 adds a deterministic code-anchored question bank, Bayesian belief updates, bounded grading, expected-information-gain selection and evidence-paired notes. Calibrated verdicts and ranking remain M4 work.
+- M3 adds a deterministic code-anchored question bank, Bayesian belief updates, bounded grading, expected-information-gain selection and evidence-paired notes. M4 adds the calibrated report and deterministic rank over those evidence-backed results.
 - The verifier resolves evidence against committed `main` and input files before replies leave the process. A decision that loses its evidence is downgraded, never upgraded.
 
 ## 1. Context and constraints
@@ -25,7 +25,7 @@ report()             20 s   then exit within 10 s
 rank(job_description, reports)  separate new process, 600 s, then exit within 10 s
 ```
 
-The current `copilot.py` adapter and `interviewer.api.Session` use the starter-kit names `start`, `suggest`, `asked`, `record`, `notes`, `report` and `rank`. `main()` is a stdin/stdout JSON loop; it does not parse a `--cmd` option. `Session` now wires `interviewer/engine/` into both `copilot` and `ai_only` modes; calibrated reports and ranking remain later work.
+The current `copilot.py` adapter and `interviewer.api.Session` use the starter-kit names `start`, `suggest`, `asked`, `record`, `notes`, `report` and `rank`. `main()` is a stdin/stdout JSON loop; it does not parse a `--cmd` option. `Session` wires `interviewer/engine/` into both `copilot` and `ai_only` modes, assembles the M4 calibrated report, and dispatches ranking to the stateless M4 ranker.
 
 - Each `asked` is followed by exactly one `record`. `suggest` can be followed directly by `report`.
 - `ai_only`: any stop rule returns `question: null`, and that ends the interview. `copilot`: `question: null` comes only at `asked_count == 10`, so a scripted 10-turn copilot run never ends early. After a `null`, the interviewer can still ask an own question.
@@ -53,7 +53,7 @@ flowchart LR
   I --> B["brief: claims, relevance, brief"]
   G --> B
   B --> E["engine: belief, EIG policy, grader, notes"]
-  E --> R["report: verdict ladder, skills, job fit (M4 planned)"]
+  E --> R["report: verdict ladder, skills, job fit"]
   L["llm: Qwen3-8B Q4_K_M, JSON schema, greedy"]
   B --> L
   E --> L
@@ -64,7 +64,7 @@ flowchart LR
   R --> V
   K["heuristics.py registry"] --> E
   K --> R
-  A --> RK["ranking: stateless rank (M4 planned)"]
+  A --> RK["ranking: stateless rank"]
 ```
 
 ### 2.1 Module map
@@ -72,23 +72,23 @@ flowchart LR
 | Package | Responsibility | Uses LLM | Milestone |
 | --- | --- | --- | --- |
 | `copilot.py` (root) | `Copilot` class (class mode) and stdio loop (`main`) | No | M2, final in M5 |
-| `interviewer/api.py` | Session methods, engine dispatch for both modes, async model loading and evidence-checked replies | Bounded grading only | M2–M3 |
+| `interviewer/api.py` | Session methods, engine dispatch for both modes, async model loading, calibrated report and rank dispatch | Bounded grading only | M2–M4 |
 | `interviewer/ingest/` | Resume, JD, build signal loading; resume/JD sanitizer with offset map | No | M2 |
 | `interviewer/analysis/` | Safe git plumbing, identity match, history features, AST index, artifact detectors | No | M2 |
 | `interviewer/evidence/` | Evidence types, resolver, reply verifier | No | M2, final in M4 |
 | `interviewer/llm/` | Lazy model load, constrained generation, prompts, schemas and prompt memo | Bounded M3 grading; not used by deterministic `start()` | M2–M3 |
 | `interviewer/brief/` | Deterministic claim checks, relevance, brief assembly | No | M2 |
 | `interviewer/engine/` | Interview state, Bayesian belief, question bank, EIG policy, bounded grader and notes | Bounded grading labels; deterministic policy/state updates | M3 |
-| `interviewer/report/` | Planned verdict ladder, skills, job fit and report assembly | Planned | M4 target; absent today |
-| `interviewer/heuristics.py` | Registry of thresholds and reportable values | No | M2 present; later calibration remains |
-| `interviewer/ranking/` | Planned pure `rank()` module | No | M4 target; absent today |
+| `interviewer/report/` | Ordered project verdict ladder, evidence-backed skills and job fit, manipulation diagnostic, report assembly and final verification | No | M4 |
+| `interviewer/heuristics.py` | Registry of thresholds, declared priors and reportable values, including rank ownership tiers | No | M2–M4 |
+| `interviewer/ranking/` | Pure stateless rank over the JD and reports; evidence-defensive lexicographic score | No | M4 |
 | `Dockerfile` (root), `notebook/`, `tools/`, `tests/` | Delivery and test assets | No | M5 |
 
-M3 implementation note: `interviewer/engine/` is implemented and wired into `Session`. `interviewer/report/` and `interviewer/ranking/` remain absent; reports remain conservative and ranking remains a stub.
+M4 implementation note: `interviewer/report/` and `interviewer/ranking/` are implemented. The report applies the ordered evidence-gated ladder and `Session.report()` has a schema-valid `Inconclusive` fallback; ranking is a pure function and never starts an interview or loads an LLM.
 
 ## 3. Data model
 
-M2 evidence, project, build, claim, requirement and code-index records are frozen dataclasses. M3 question and turn records are also implemented; calibrated M4 decision records remain a later interface.
+M2 evidence, project, build, claim, requirement and code-index records are frozen dataclasses. M3 question and turn records and the M4 per-project decision are implemented; the report exposes the final verdict with its resolving evidence.
 
 | Record | Fields | Invariants |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ M2 evidence, project, build, claim, requirement and code-index records are froze
 | `TurnRecord` | `turn`, `question`, `source (suggested/interviewer)`, candidate metadata, `answer`, `grade: TurnGrade?` | Frozen turn record held in mutable `InterviewState`; interviewer-authored questions are classified |
 | `TurnGrade` | `project`, `area`, `target_level`, `level_shown 0..4`, `consistency`, `self_disclosure`, `matched_keys`, `quotes`, `rationale`, derived outcome | Bounded model labels merged with deterministic limits; project/area/target are not model-controlled |
 | `NotesState` | derived view of state | `notes.py` builds deterministic `verified`/`contradicted`/`unclear` notes with evidence |
-| `Decision` (target) | `value`, `evidence`, `heuristics_used` | Planned M4 record; current report remains `Inconclusive` |
+| Per-project decision dict | `verdict`, `evidence`, `deciding_turn`, `reason` | M4 ladder result; a decided verdict is emitted only with resolving repository and answer evidence |
 | `Heuristic` | `name`, `key`, `threshold`, `source`, `llr: dict[outcome, float]`, `compute`, `describe` | Every number that changes a reply or a stop decision is a registry entry; `compute` may return `None`, and `to_report()` writes the text `n/a` for that value |
 
 ## 4. `start()` forensic pipeline
@@ -203,7 +203,7 @@ The single-pass sanitizer in `interviewer/ingest/sanitize.py` is used for resume
 
 ## 5. Interview engine
 
-M3 status: the engine package is implemented. `interviewer/api.py` wires it into both `copilot` and `ai_only`; grading and policy are deterministic/bounded, while the report remains `Inconclusive` pending M4 calibration.
+M3 engine status: the engine package is implemented. `interviewer/api.py` wires it into both `copilot` and `ai_only`; grading and policy are deterministic/bounded. M4 report and rank behavior is specified in sections 6 and 7.
 
 ### 5.1 State machine
 
@@ -284,7 +284,7 @@ Rules 2 and 3 are the two branches of one reachable early stop: a low best EIG, 
 
 ## 6. Report and calibration
 
-Current M3 status: there is no calibrated report engine. Reports remain conservative/inconclusive and levels are null; the heuristic registry is present for auditable measurements, not proof that the later verdict policy has been implemented.
+M4 status: the calibrated report engine and deterministic rank are implemented. The declared LLRs remain priors rather than values tuned on the six sample candidates; the CPU/template checks below do not establish general calibration or T4 behavior.
 
 ### 6.1 Per-project verdict ladder (`Inconclusive` first)
 
@@ -292,12 +292,12 @@ Current M3 status: there is no calibrated report engine. Reports remain conserva
 | --- | --- | --- |
 | 1 | `repo` is null | `Inconclusive` (no repository evidence can pair the decision) |
 | 2 | No graded answer about the project | `Inconclusive` |
-| 3 | Self-disclosure `not_author` with a verified quote | `Not Author` |
-| 4 | P >= 0.85, at least 1 `consistent` answer at level >= 2, at least 1 code or commit evidence, no open contradiction | `Author` |
-| 5 | P <= 0.15 and negative signals from 2 channels (forensic and interview) | `Not Author` |
+| 3 | Whole-project self-disclosure `not_author`, with a verified verbatim answer quote and resolving repository anchor | `Not Author` |
+| 4 | P >= 0.85, at least 1 consistent answer at level >= 2, a resolving code or commit anchor plus verbatim answer evidence, and no open contradiction | `Author` |
+| 5 | P <= 0.15, a forensic negative, and an interview negative backed by resolving repository and answer evidence | `Not Author` |
 | 6 | Anything else | `Inconclusive` |
 
-Overall verdict: `Not Author` if any project is `Not Author`. `Author` if at least one project is `Author` and none is `Not Author`. Otherwise `Inconclusive`.
+The ladder is strict: it evaluates these rows in order. An interview negative is a failing answer, a code contradiction, or an explicit whole-project denial; it is not inferred from a weak answer or a failed build. Overall verdict is `Not Author` if any project is `Not Author`; otherwise `Author` if at least one project is `Author`; otherwise `Inconclusive`.
 
 ### 6.2 Log-likelihood ratios (initial values, declared in `heuristics.py`)
 
@@ -315,13 +315,13 @@ Overall verdict: `Not Author` if any project is `Not Author`. `Author` if at lea
 | Answer outcome `fail` | -1.97 | Design prior v1: ln(0.05 / 0.36) |
 | Self-disclosure `not_author` | -3.0 | Design prior v1 |
 
-Thresholds: ln(0.85 / 0.15) = 1.7346, so P >= 0.85 means `l >= 1.735`; P <= 0.15 means `l <= -1.735`. One `pass` answer at `level_shown >= 2` (+1.30) plus maximum forensics (+1.0) gives 2.30, so `Author` needs at least one strong answer. `Not Author` without self-disclosure needs one `fail` answer (-1.97) plus a forensic negative (at least -0.6): -2.57. M4 may tune values on synthetic data. Each change updates the `source` text.
+Thresholds: ln(0.85 / 0.15) = 1.7346, so P at or above 0.85 means `l` at or above 1.735; P at or below 0.15 means `l` at or below -1.735. One `pass` answer at level 2 or higher (+1.30) plus maximum forensics (+1.0) gives 2.30, so `Author` needs at least one strong answer. `Not Author` without self-disclosure needs one `fail` answer (-1.97) plus a forensic negative (at least -0.6): -2.57. These LLRs remain declared priors; they were not tuned on the six sample candidates. The Inconclusive-first order and two-channel rule prevent a forensic prior alone from producing `Not Author`; `Author` additionally needs affirmative code-level conversation evidence. Any future tuning must use separate labeled data and update the registry source.
 
 ### 6.3 Skill levels and job fit
 
-- Skill level per area = highest L with a graded turn where `level_shown >= L`, a verified answer quote, and the turn's anchor as repository evidence. A level is at most `target_level + 1`.
-- Null level: the `summary` says "not covered" (no turn in the area) or "asked, below level 1".
-- Job fit: one entry per JD requirement, in JD order. A level is emitted only when a linked turn supplies repository evidence, meaning its anchor resolves as `code` or `commit`, and, once answers exist, `answer` evidence. The level is the highest graded level on those linked turns. When either condition fails, the level is null. Every entry keeps the `job_description` quote of the bullet as its requirement anchor, and a null entry keeps any repository artifact evidence that exists.
+- Skill level per area is the highest evidenced level across graded turns, capped at `target_level + 1` and 4. It requires a verbatim answer quote and a resolving `code` or `commit` anchor; otherwise the area stays null.
+- The summary distinguishes null causes: "not covered" means no turn in that area; "asked, below level 1" means the area was asked but no evidenced level was reached.
+- Job fit has exactly one entry per JD requirement, in JD order. Every entry retains its `job_description` quote, including null entries. A level is emitted only from a linked graded turn with a resolving repository anchor and verbatim answer evidence; otherwise it remains null.
 
 ### 6.4 `heuristics.py` contract
 
@@ -342,7 +342,7 @@ def evaluate(features) -> list[HeuristicResult]
 def to_report(results) -> list[dict]  # name, raw_value, threshold, verdict, source
 ```
 
-`to_report()` formats a missing computed value as the text `n/a`, because `report.schema.json` allows `raw_value` and `threshold` to be a number or non-whitespace text, never null.
+`to_report()` formats a missing computed value as the text `n/a`, because `report.schema.json` allows `raw_value` and `threshold` to be a number or non-whitespace text, never null. `report.heuristics` includes every registry row plus one `posterior_author_<project>` row per project; each row carries `raw_value`, `threshold`, `verdict` and `source`. Report and rank decision thresholds, including ownership tiers and the Jaccard cutoff, are read from `interviewer/heuristics.py`.
 
 Named heuristics: `commit_share`, `line_share`, `bulk_commit_ratio`, `commit_count_span`, `test_coevolution`, `identity_match`, `claim_verified_ratio`, `contradicted_claims`, `answer_consistency_ratio`, `injection_like_spans`, `posterior_author_<project>`, `eig_stop_threshold`, `level_pass_likelihood`. The registry also holds every constant that changes a reply or a stop decision:
 
@@ -359,11 +359,11 @@ Named heuristics: `commit_share`, `line_share`, `bulk_commit_ratio`, `commit_cou
 - level band likelihoods from section 5.3, and the coverage prior `(1/3, 1/3, 1/3)`;
 - the 11 LLR values in section 6.2, with the sub-thresholds 5 commits and 2 days.
 
-The registry is implemented in M2 and M3 engine thresholds read it through `constant_value()`. Report calibration and registry-backed final verdicts remain M4 work.
+Report and ranking decisions read their thresholds through `constant_value()`. Rank ownership tiers are registered as `Author=2`, `Inconclusive=1`, and `Not Author=0`.
 
 ### 6.5 Programmatic evidence verifier
 
-`interviewer/evidence/verify.py` validates brief, suggestion, feedback/answer, notes, report and ranking payloads. `evidence_verifier.py --run DIR --kind brief|report --file PATH` exposes offline re-checking against the original run. Normal reply builders pass through the verifier; pre-start and exception fallbacks are minimal and contain no evidence.
+`interviewer/evidence/verify.py` validates brief, suggestion, feedback/answer, notes, report and ranking payloads. `evidence_verifier.py --run DIR --kind brief|report --file PATH` exposes offline re-checking against the original run. The normal `Session.report()` path calls `verify_reply` as its final report operation when the evidence store is present. If report assembly raises, `Session.report()` catches the exception and returns a schema-valid `Inconclusive` fallback rather than raising. Manipulation flags appear only as a diagnostic with verbatim resolvable evidence; they do not alter authorship or verdicts.
 
 1. Resolve each evidence object with the same rules as the harness (section 1.2).
 2. Drop objects that fail; log the drop to stderr.
@@ -373,26 +373,23 @@ The registry is implemented in M2 and M3 engine thresholds read it through `cons
 
 ## 7. `rank()`
 
-Current status: `Session.rank()` sorts candidate IDs and returns a deterministic stub reason; it does not score job fit or read the report contents. The scoring rule below is the M4 target, and `interviewer/ranking/` is not present.
+`interviewer/ranking/rank.py` implements pure, stateless `rank(job_description, reports)`: it does not call `start()`, create a `Session`, or load an LLM, and it reads only the JD file named by the request. The JD parser supplies requirements in their declared order. Job-fit entries match by normalized text or token Jaccard >= 0.5; unmatched entries do not score.
 
-- Input: `job_description` as an object `{"path": ...}`, not a bare path (schemas/rank_params.schema.json), and the list of `{candidate, report}`. No model, no files except the JD, no shared state.
-- Requirements: the same deterministic JD parser as `start`. Report `job_fit` entries match JD bullets by normalized text, then by token Jaccard >= 0.5. Unmatched entries are ignored.
-- Defensive read: a level with empty evidence counts as null; a non-`Inconclusive` verdict with empty evidence counts as `Inconclusive`; a malformed report gets the lowest key but stays in the ranking.
-
-Score key (sorted descending, then candidate id ascending):
+The score is the lexicographic tuple below, sorted descending, with candidate ID ascending as the final tie-break. Every mean and ratio is rounded to 4 decimals; nulls count as zero.
 
 | Position | Component | Values |
 | --- | --- | --- |
 | 1 | Ownership tier | `Author` 2, `Inconclusive` 1, `Not Author` 0 |
-| 2 | Mean must-have job-fit level | null counts 0; `round(x, 4)` |
-| 3 | Mean of the three skill levels | null counts 0; `round(x, 4)` |
-| 4 | Mean nice-to-have job-fit level | null counts 0; `round(x, 4)` |
-| 5 | Share of repo projects with verdict `Author` | ratio, not count; `round(x, 4)` |
-| 6 | Candidate id | ascending string order |
+| 2 | Mean must-have job-fit level | Null or omitted requirement counts 0; denominator is every must-have JD requirement |
+| 3 | Mean of the three skill levels | Null counts 0; denominator is the three fixed skill areas |
+| 4 | Mean nice-to-have job-fit level | Null or omitted requirement counts 0; denominator is every nice-to-have JD requirement |
+| 5 | Share of repo projects with verdict `Author` | Ratio over repo-linked projects, not a count |
+| 6 | Candidate ID | Ascending string order |
 
-- Fluency and length do not count: no free-text field enters the key. Project count does not count: only means and ratios.
-- `Inconclusive` ranks above `Not Author`. The reason line names where the uncertainty matters, for example "ownership Inconclusive for emberkv; must-have fit 2.25/4".
-- The reason is a template, so identical reports give identical output.
+- Defensive reads turn an unbacked skill or job-fit level into null and an unbacked non-`Inconclusive` project or overall verdict into `Inconclusive`. A malformed report receives the lowest key but remains in the ranking.
+- Duplicate job-fit entries cannot inflate a mean: the first matched entry for a JD requirement wins. Omitted requirements remain in the denominator and count as null, so dropping entries cannot improve a candidate's mean.
+- `Inconclusive` is never treated as `Not Author`; its ownership tier 1 outranks tier 0. The one-line deterministic reason names the project or projects where uncertainty matters, then reports the must-have fit, skills, optional nice-to-have fit, and author share.
+- No free-text field enters the key. Project count does not count: only means and ratios do. This avoids direct rewards for fluency, verbosity, or listing more projects.
 
 ## 8. Model and quantization budget
 
@@ -496,8 +493,9 @@ M2 `start()` remains deterministic. M3 `record()` can call the grader; the model
 | Git source | Repository analysis reads committed `main` through read-only plumbing; candidate code is not executed |
 | Missing or invalid evidence | Resolver drops invalid references and verification downgrades dependent statuses |
 | M3 policy arithmetic | EIG is rounded to 6 decimals and uses the stable tuple tie-break; belief updates use the declared outcome and fairness gates |
+| M4 report and rank | Verdict and levels are evidence-gated; report verification is last on the normal path; rank uses the registered lexicographic key and stable candidate-ID tie-break |
 
-`harness repro` compares the current method replies with key order ignored. The planned cross-kernel/container checks belong to later notebook/Docker delivery work.
+`harness repro` compares the current method replies with key order ignored. M4 report construction is deterministic from the recorded state, and repeated rank calls produce byte-identical output for the same JD and reports. The planned cross-kernel/container checks belong to later notebook/Docker delivery work.
 
 ## 10. Failure handling and graceful degradation
 
@@ -528,13 +526,13 @@ M2 `start()` remains deterministic. M3 `record()` can call the grader; the model
 
 ## 12. Test and evidence strategy
 
-"Protocol clean" means harness exit 0, zero problems, zero warnings, and `harness repro` exit 0; it is a protocol gate, not a truth or fairness result. On the CPU-only host (Python 3.12, no `llama_cpp`, no CUDA), `INTERVIEWER_LLM_BACKEND=template python3 -m unittest discover -s tests/unit -p 'test_*.py'` passed 290 tests and `pytest tests/unit/test_m3_*.py` passed 128 tests. The 12-run matrix (candidates 01–06, `copilot` and `ai_only`, `tests/scripts/ten_questions.json`) was 12/12 exit 0 with zero problems/warnings; `harness repro` was identical in both modes; maximum call latency was 0.371 s (`start`). `harness check --run` passed all 14 generated interview runs (14/14 exit 0). A 10-turn copilot run used 23.8 MiB system RAM in template mode; rank used 22.9 MB. These are template-mode measurements only, with no `llama_cpp` load, not GGUF RSS. The AI-only contract check with a script containing non-null questions exits 3 and says every question must be null; this is the expected input-contract rejection, not a failure. No llama/GPU path ran on this host. The separate user-supplied T4 gate result is recorded in 8.3; its two failing gates have not been re-measured after the fixes.
+"Protocol clean" means harness exit 0, zero problems, zero warnings, and `harness repro` exit 0; it is a protocol gate, not a truth or fairness result. With the exact tree-sitter versions from `requirements.lock` in a temporary venv, `INTERVIEWER_LLM_BACKEND=template python -m unittest discover -s tests/unit -p 'test_*.py'` passed all 348 tests; the focused `test_m4_*.py` suite passed 58/58. The host system Python initially lacked those pinned parser packages. On the CPU/template path, the 12-run matrix (candidates 01–06, both `copilot` and `ai_only`, `tests/scripts/ten_questions.json`, and `ranking/job_description.md`) passed 12/12 with zero warnings/problems; all 12 repro comparisons exited 0, and all 36 generated validation reports (12 matrix runs plus both legs of each repro) had zero warnings/problems. Candidate 03 was `Author`; the other five were `Inconclusive`, with no false `Not Author` in either mode. The milestone harness-check evidence is 34/34 exit 0. Rank twice produced byte-identical output. A 10-turn interview measured 24,468 kB peak RSS; rank measured 23,052 kB peak RSS (about 24 MiB and 22 MiB). These are template-mode CPU measurements, not GGUF/T4 measurements. No llama/GPU path ran on this host; the separate user-supplied T4 gate result is recorded in 8.3, and its two failing gates have not been re-measured after the fixes.
 
 | Milestone | Tests | Harness evidence |
 | --- | --- | --- |
 | M2 | Forensic unit tests: sanitizer offsets, quote finder, Git plumbing, AST per language, claim checks, evidence verification, loader fallback and gate behavior; fixtures for failed build and `repo: null` | Fresh zero-turn runs for candidates 01–06: exit 0, zero problems/warnings/latency violations; start 0.182–0.304 s. |
-| M3 | 290 unittest tests and 128 pytest `tests/unit/test_m3_*.py` tests pass, covering EIG/tie-break/stop rules, grader bounds, fairness, injection notes, questions and empty answers | 12-run matrix 12/12 exit 0 with zero problems/warnings; repro identical in both modes; max call latency 0.371 s (`start`); `harness check --run` 14/14 exit 0. Template-mode 10-turn copilot RSS 23.8 MiB; rank 22.9 MB. No llama/GPU path ran, so these RSS figures are not GGUF measurements; the two T4 gates remain unremeasured. |
-| M4 | Synthetic truth set: genuine authors, bulk-copy non-authors, mixed; zero false `Not Author` gate; registry lint; rank metamorphic tests (permute input, add evidence-free project, lengthen text: no rank gain) | `harness rank` twice, identical; each interview run made with `--job-description ranking/job_description.md`; `harness check --run DIR` exit 0 |
+| M3 | Historical: 290 unittest tests and 128 pytest `tests/unit/test_m3_*.py` tests passed, covering EIG/tie-break/stop rules, grader bounds, fairness, injection notes, questions and empty answers | Historical M3 matrix 12/12, repro identical in both modes, max call latency 0.371 s (`start`), and 14/14 harness checks passed. The 10-turn interview used 23.8 MiB and rank 22.9 MB in template mode; these are not GGUF measurements, and the two T4 gates remain unremeasured. |
+| M4 | 348 unit tests pass, including 58 report/rank tests. Ordered verdict ladder, evidence gates, registry rows, duplicate/omitted job-fit behavior, and defensive rank reads are covered. The six-candidate template sample has no false `Not Author` (candidate 03 is `Author`; the rest are `Inconclusive`); rank permutation, prose-length and repeated-call tests pass. | CPU/template matrix and repro: 12/12 each exit 0 with zero warnings/problems; the milestone harness-check result is 34/34 exit 0. Rank twice is byte-identical. Peak RSS: about 24 MiB for a 10-turn interview and 22 MiB for rank. No GGUF/T4 measurements; two supplied T4 gates remain unremeasured. |
 | M5 | Red-team (injection in every source, adversarial answers); fairness swap (names, colleges, gender terms) gives identical verdicts and levels; profiler | Docker mode runs with `--gpus all`; Kaggle T4 notebook run |
 
 ## 13. Decisions and open questions
@@ -551,7 +549,10 @@ M2 `start()` remains deterministic. M3 `record()` can call the grader; the model
 | Structure analysis | tree-sitter plus line fallback | Regular expressions only | Language servers | Regex misses structure; language servers need builds and network |
 | JD relevance | Detector coverage plus deterministic BM25 (`k1=1.2`, `b=0.75`) and resume-order tie-break | Embedding or LLM ranking | Pure keyword overlap only | BM25 is deterministic and requires no extra model; embeddings add dependencies and less auditable ranking |
 | Output validity | JSON Schema grammar at decode time | Parse and retry | Free text with regex | Retries cost time with no contract for retries |
-| Rank key | Lexicographic tuple | Weighted sum | LLM comparison | A tuple makes the "ownership first" rule auditable; LLM comparison is non-deterministic and fluency-biased |
+| Rank key | Ownership tier, must-have mean, three-skill mean, nice-to-have mean, Author-project share, candidate ID ascending | Weighted sum | LLM comparison | The tuple makes priority auditable; each earlier component decides first, and no free text enters the score. Repeated ranking is byte-identical. |
+| Verdict ladder | Strict Inconclusive-first order; Author requires P >= 0.85 plus a consistent level-2 answer and code evidence; Not Author requires a verified whole-project denial or P <= 0.15 with forensic and interview negatives | Posterior threshold alone | Force binary when evidence is missing | Missing or weak evidence must not become a negative claim. The six-candidate template sample had no false Not Author, but does not establish general calibration. |
+| Calibration | Retain declared LLR priors without tuning on the six sample candidates | Fit LLRs to those six candidates | Replace the auditable rules with an unvalidated learned classifier | Avoid tuning on the same small sample used to inspect outcomes; broader labeled data is needed. |
+| Rank evidence and missing requirements | Unbacked levels become null; omitted JD requirements count as zero; first duplicate job-fit entry wins | Exclude nulls from means | Score every duplicate entry | This prevents unsupported values, omitted requirements, or duplicated rows from inflating rank; M4 tests exercise the defensive reads. |
 | Resume source | `resume.txt` only | Parse `resume.pdf` | Both, merged | Quotes resolve against the text file; PDF parsing adds risk and a dependency |
 
 ### 13.2 Open questions (with recommended default)

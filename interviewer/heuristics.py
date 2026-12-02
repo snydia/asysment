@@ -217,6 +217,24 @@ CONSTANTS = (
     _add("Log-odds high", "logodds_high", 1.735, "ln(0.85 / 0.15)"),
     _add("Author level gate", "author_level_gate", 2, "DESIGN section 6.1 step 4"),
     _add("Rank Jaccard", "rank_jaccard", 0.5, "DESIGN section 7"),
+    _add(
+        "Rank ownership author",
+        "rank_ownership_author",
+        2,
+        "DESIGN section 7 rank key position 1",
+    ),
+    _add(
+        "Rank ownership inconclusive",
+        "rank_ownership_inconclusive",
+        1,
+        "DESIGN section 7 rank key position 1",
+    ),
+    _add(
+        "Rank ownership not author",
+        "rank_ownership_not_author",
+        0,
+        "DESIGN section 7 rank key position 1",
+    ),
     _add("Count tolerance pass", "count_tolerance_pass", 0.10, "DESIGN section 4.6 step 2"),
     _add("Count tolerance contradict", "count_tolerance_contradict", 0.50, "DESIGN section 4.6 step 2"),
     _add(
