@@ -243,7 +243,9 @@ def build_report(state):
     if overall in (AUTHOR, NOT_AUTHOR):
         evidence = deciding_evidence(decisions, overall)
     else:
-        evidence = []
+        # An Inconclusive report still explains itself with the first
+        # Inconclusive project's resolvable evidence.
+        evidence = deciding_evidence(decisions, INCONCLUSIVE)
 
     project_objects = [
         {

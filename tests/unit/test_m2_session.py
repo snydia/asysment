@@ -182,7 +182,10 @@ class NotesAndReportTest(unittest.TestCase):
     def test_report_is_inconclusive_with_no_levels(self):
         report = self.session.report()
         self.assertEqual(report["verdict"], "Inconclusive")
-        self.assertEqual(report["evidence"], [])
+        # An Inconclusive report still explains itself with resolvable evidence.
+        self.assertTrue(report["evidence"])
+        for entry in report["evidence"]:
+            self.session.store.resolve(entry)
         for area, skill in report["skills"].items():
             self.assertIn(area, AREAS)
             self.assertIsNone(skill["level"])

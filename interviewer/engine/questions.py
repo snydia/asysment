@@ -16,6 +16,7 @@ from .state import AREAS, AREA_ORDER, QuestionCandidate
 
 _ANSWER_KEY_MAX = constant_value("answer_key_max_tokens", 6)
 _ANSWER_KEY_MIN = constant_value("answer_key_min_tokens", 3)
+_COMMIT_RANKED_WEIGHT = float(constant_value("commit_ranked_weight", 2.0))
 
 _TOKEN = re.compile(r"[a-z0-9_+#.]{4,}")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{3,}")
@@ -163,6 +164,122 @@ def _is_documentation_path(path):
     if base in ("license", "notice", "copying"):
         return True
     return lowered.endswith((".md", ".rst", ".txt", ".adoc"))
+
+
+# Packaging, configuration and generated bookkeeping files are not the code a
+# commit walkthrough is about.  They must be demoted and their filename tokens
+# must never reach an answer key.
+_CONFIG_BASES = frozenset(
+    (
+        "pyproject.toml",
+        "setup.py",
+        "setup.cfg",
+        "pipfile",
+        "pipfile.lock",
+        "poetry.lock",
+        "package.json",
+        "package-lock.json",
+        "yarn.lock",
+        "requirements.txt",
+        "manifest.in",
+        "makefile",
+        "dockerfile",
+        ".gitignore",
+        ".dockerignore",
+    )
+)
+_DOC_CONFIG_TOKENS = frozenset(
+    (
+        "demo",
+        "demo.py",
+        "readme",
+        "readme.md",
+        "pyproject",
+        "pyproject.toml",
+        "toml",
+        "license",
+        "licence",
+        "requirements",
+        "setup",
+        "cfg",
+        "ini",
+        "yaml",
+        "yml",
+        "json",
+        "lock",
+        "md",
+        "rst",
+        "txt",
+        "adoc",
+        "dockerfile",
+        "makefile",
+        "poetry",
+        "pipfile",
+        "manifest",
+        "changelog",
+    )
+)
+
+
+def _is_core_change(path):
+    """True only for a real source change a walkthrough question can anchor."""
+    if not isinstance(path, str) or not path:
+        return False
+    lowered = path.replace("\\", "/").lower()
+    if is_demoted(path) or _is_documentation_path(path):
+        return False
+    if not lowered.endswith(_SOURCE_SUFFIXES):
+        return False
+    base = lowered.rsplit("/", 1)[-1]
+    if base in _CONFIG_BASES:
+        return False
+    return not base.startswith(
+        ("readme", "license", "licence", "requirements", "setup", "pyproject", "changelog")
+    )
+
+
+def _change_path(change):
+    path = change[0] if change else ""
+    if not isinstance(path, str):
+        return ""
+    if "=>" in path:
+        # A rename reports ``old => new``; the new path is the code that moved.
+        path = path.rsplit("=>", 1)[-1].strip()
+    return path
+
+
+def _change_lines(change):
+    try:
+        added = int(change[1])
+        deleted = int(change[2])
+    except (TypeError, ValueError, IndexError):
+        return 0
+    return max(0, added) + max(0, deleted)
+
+
+def _commit_impact(changes, ranked):
+    """``(score, core_lines)`` for one commit's numstat changes.
+
+    Core source lines raise the score and lines in demo/docs/packaging/config
+    files lower it, so a commit that only touches a demo, README or pyproject
+    file is demoted below a real code commit.  Core files the ranking already
+    prefers count double.
+    """
+    ranked_set = set(path for path in ranked or () if isinstance(path, str))
+    score = 0.0
+    core_lines = 0
+    for change in changes or ():
+        path = _change_path(change)
+        lines = _change_lines(change)
+        if not path or not lines:
+            continue
+        if _is_core_change(path):
+            core_lines += lines
+            score += lines * (_COMMIT_RANKED_WEIGHT if path in ranked_set else 1.0)
+        else:
+            score -= lines
+    return score, core_lines
+
 
 
 def _unique(sequence, limit):
@@ -621,38 +738,67 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
             from ..analysis.gitrepo import GitRepo
 
             git = GitRepo(_repo_path(store, repo))
-            commits = git.commits()
+            commits = list(git.commits())
             numstat = git.numstat()
         except Exception:
             commits = []
             numstat = {}
-        for commit in list(commits)[:5]:
+        ranked = [
+            path
+            for path in (getattr(project, "facts_map", {}).get("ranked_files") or ())
+            if isinstance(path, str)
+        ]
+        best = None
+        for index, commit in enumerate(commits):
             sha = getattr(commit, "sha", "")
             changes = numstat.get(sha) or []
-            if not any(
-                change and not _is_documentation_path(change[0])
-                for change in changes
-            ):
-                # A docs-only or empty commit cannot support a question about
-                # what changed in the code.
+            score, core_lines = _commit_impact(changes, ranked)
+            if core_lines <= 0:
+                # A docs-only, packaging-only or empty commit cannot support a
+                # question about what changed in the code.
                 continue
+            # Deterministic order: impact first, then the original recency.
+            if best is None or score > best[0]:
+                best = (score, index, commit, changes)
+        if best is not None:
+            _score, _index, commit, changes = best
+            sha = getattr(commit, "sha", "")
             anchor = _commit_anchor(store, repo, sha)
-            if anchor is None:
-                continue
-            subject = _one_line(getattr(commit, "subject", "")) or "your last commit"
-            result.append(
-                _candidate(
-                    project,
-                    "ownership",
-                    3,
-                    "commit_walkthrough",
-                    "Walk me through `%s` and what changed in the code." % subject,
-                    anchor,
-                    _answer_key(subject, exclude=(name,)),
-                    relevance_rank=relevance_rank,
+            if anchor is not None:
+                core_paths = []
+                for change in changes:
+                    path = _change_path(change)
+                    if _is_core_change(path) and path not in core_paths:
+                        core_paths.append(path)
+                preferred = []
+                for path in core_paths:
+                    base = path.replace("\\", "/").rsplit("/", 1)[-1]
+                    stem = base
+                    for suffix in _SOURCE_SUFFIXES:
+                        if stem.lower().endswith(suffix):
+                            stem = stem[: -len(suffix)]
+                            break
+                    if stem and stem not in preferred:
+                        preferred.append(stem)
+                    for symbol in _file_symbols(project, path):
+                        if symbol not in preferred:
+                            preferred.append(symbol)
+                subject = _one_line(getattr(commit, "subject", "")) or "your last commit"
+                result.append(
+                    _candidate(
+                        project,
+                        "ownership",
+                        3,
+                        "commit_walkthrough",
+                        "Walk me through `%s` and what changed in the code." % subject,
+                        anchor,
+                        _answer_key(
+                            *(preferred + [subject]),
+                            exclude=(name,) + tuple(_DOC_CONFIG_TOKENS),
+                        ),
+                        relevance_rank=relevance_rank,
+                    )
                 )
-            )
-            break
 
     overview_anchor = None
     section = getattr(project, "section_text", "")

@@ -84,6 +84,17 @@ _REDIS = re.compile(
 )
 _JAVA = re.compile(r"\b(?:public|private|protected)\s+(?:static\s+)?class\b|\bimport\s+java\.")
 _CPP = re.compile(r"#include\s*[<\"]|\bstd::|\btemplate\s*<")
+# Generic file-write/open/append code is ordinary Python and proves nothing
+# about Linux, so the anchor needs a real OS/shell/system signal.
+_LINUX = re.compile(
+    r"\b(?:linux|posix|unix|shell|bash|systemd|syscall|kernel)\b"
+    r"|(?:^|[\s\"'`(])(?:/proc|/etc|/dev|/var)(?:/|\b)"
+    r"|\b(?:chmod|chown|apt-get)\b"
+    r"|\b(?:alpine|debian|ubuntu)\b"
+    r"|#!\s*/bin/(?:sh|bash)\b"
+    r"|\b(?:dockerfile|docker-compose)\b",
+    re.IGNORECASE,
+)
 
 
 class Rule(object):
@@ -192,6 +203,21 @@ def _cpp_anchor(path, text):
     if lowered.endswith((".c", ".h", ".cc", ".cpp", ".hpp")):
         return True
     return bool(_CPP.search(text or ""))
+
+
+def _linux_anchor(path, text):
+    """A Linux requirement needs a real OS/shell/system signal.
+
+    Generic file-write/open/append code is ordinary Python and proves nothing
+    here; a Dockerfile, a shell script, a system path, a distro/package command
+    or POSIX/syscall/systemd vocabulary does.
+    """
+    lowered = (path or "").lower()
+    if _is_dockerfile(path):
+        return True
+    if lowered.endswith((".sh", ".bash")):
+        return True
+    return bool(_LINUX.search(text or ""))
 
 
 # Order is precedence: the first rule whose triggers the requirement text names
@@ -326,6 +352,35 @@ _RULES = (
         ("redis", "memcached", "cache", "caching", "ttl", "key-value"),
         _redis_anchor,
         "A caching requirement needs Redis/cache evidence in the answer or the anchored code.",
+    ),
+    Rule(
+        "linux",
+        # Specific technology rules win first: "JavaScript on Linux" resolves to
+        # javascript and "Docker containers on Linux" to docker, while a
+        # requirement that names only Linux/POSIX resolves here.
+        ("linux", "posix", "unix", "shell", "bash", "systemd", "syscall", "kernel"),
+        (
+            "linux",
+            "posix",
+            "unix",
+            "shell",
+            "bash",
+            "systemd",
+            "syscall",
+            "kernel",
+            "/proc",
+            "/etc",
+            "/dev",
+            "/var",
+            "chmod",
+            "chown",
+            "apt-get",
+            "alpine",
+            "debian",
+            "ubuntu",
+        ),
+        _linux_anchor,
+        "A Linux requirement needs Linux/POSIX/shell/systemd/syscall evidence in the answer or the anchored code.",
     ),
     Rule(
         "generic",
@@ -635,6 +690,13 @@ def attachable(requirement, evidence):
         if any(_is_dockerfile(path) for path in paths):
             return True
         return any(_docker_anchor(path, text) for path, text in texts.items())
+    if tag == "linux":
+        # A shell script, Dockerfile or compose file is direct Linux evidence
+        # even when there is no scanned text; otherwise the code must carry a
+        # real OS/shell/system signal.
+        if any(_linux_anchor(path, "") for path in paths):
+            return True
+        return any(_linux_anchor(path, text) for path, text in texts.items())
     if tag == "sql":
         if any(path.lower().endswith(".sql") for path in paths):
             return True
