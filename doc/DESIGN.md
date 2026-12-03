@@ -1,6 +1,6 @@
 # Design Document: Evidence-first AI interviewer
 
-Status: Milestones 1–4 implemented and verified on the CPU/template path. A user-supplied Kaggle T4 run passes four performance/resource gates but fails greedy identity and prefix reuse; those two gates have not been re-measured on T4 after the M3 runtime changes. M4 figures below are template-mode measurements, not GGUF/T4 measurements. Companion plan: `doc/roadmap.md`.
+Status: Milestones 1–5 are implemented. The recorded CPU-host M5 run passed 422 tests with zero warnings; the Docker image built in 261.58 s at 6,233,485,178 bytes (5.81 GiB), and offline harness and stdio checks succeeded. The profiler uses CPU/template mode: its T4 smoke-gate attempt exited 3 because `llama_cpp` is unavailable, and VRAM is n/a. Separately, a user-supplied Kaggle T4 baseline passed four performance/resource gates but failed greedy identity and prefix reuse; those two gates have not been re-measured on T4 after the M3 runtime changes. GPU offload and current GGUF/T4 behavior remain unproven. Companion plan: `doc/roadmap.md`.
 
 ## 0. Approach in brief
 
@@ -82,7 +82,8 @@ flowchart LR
 | `interviewer/report/` | Ordered project verdict ladder, evidence-backed skills and job fit, manipulation diagnostic, report assembly and final verification | No | M4 |
 | `interviewer/heuristics.py` | Registry of thresholds, declared priors and reportable values, including rank ownership tiers | No | M2–M4 |
 | `interviewer/ranking/` | Pure stateless rank over the JD and reports; evidence-defensive lexicographic score | No | M4 |
-| `Dockerfile` (root), `notebook/`, `tools/`, `tests/` | Delivery and test assets | No | M5 |
+| `Dockerfile`, `submission_kaggle.ipynb`, `scripts/profile_latency.py`, `latency_report.md`/`.json`, `tests/red_team/` | Pinned container and Kaggle delivery, profiling, hardening tests | No | M5 |
+| `bonus/sourcing/` and `doc/bonus_sourcing.md` | Optional, isolated JD gate, requirement extraction, public-profile sourcing and evidence checks | No; separate CLI | M5 |
 
 M4 implementation note: `interviewer/report/` and `interviewer/ranking/` are implemented. The report applies the ordered evidence-gated ladder and `Session.report()` has a schema-valid `Inconclusive` fallback; ranking is a pure function and never starts an interview or loads an LLM.
 
@@ -495,7 +496,7 @@ M2 `start()` remains deterministic. M3 `record()` can call the grader; the model
 | M3 policy arithmetic | EIG is rounded to 6 decimals and uses the stable tuple tie-break; belief updates use the declared outcome and fairness gates |
 | M4 report and rank | Verdict and levels are evidence-gated; report verification is last on the normal path; rank uses the registered lexicographic key and stable candidate-ID tie-break |
 
-`harness repro` compares the current method replies with key order ignored. M4 report construction is deterministic from the recorded state, and repeated rank calls produce byte-identical output for the same JD and reports. The planned cross-kernel/container checks belong to later notebook/Docker delivery work.
+`harness repro` compares the current method replies with key order ignored. M4 report construction is deterministic from the recorded state, and repeated rank calls produce byte-identical output for the same JD and reports. M5 Docker offline protocol checks and the Kaggle notebook entry contract are present; cross-kernel reproducibility and Kaggle/T4 execution remain unverified.
 
 ## 10. Failure handling and graceful degradation
 
@@ -528,12 +529,28 @@ M2 `start()` remains deterministic. M3 `record()` can call the grader; the model
 
 "Protocol clean" means harness exit 0, zero problems, zero warnings, and `harness repro` exit 0; it is a protocol gate, not a truth or fairness result. With the exact tree-sitter versions from `requirements.lock` in a temporary venv, `INTERVIEWER_LLM_BACKEND=template python -m unittest discover -s tests/unit -p 'test_*.py'` passed all 348 tests; the focused `test_m4_*.py` suite passed 58/58. The host system Python initially lacked those pinned parser packages. On the CPU/template path, the 12-run matrix (candidates 01–06, both `copilot` and `ai_only`, `tests/scripts/ten_questions.json`, and `ranking/job_description.md`) passed 12/12 with zero warnings/problems; all 12 repro comparisons exited 0, and all 36 generated validation reports (12 matrix runs plus both legs of each repro) had zero warnings/problems. Candidate 03 was `Author`; the other five were `Inconclusive`, with no false `Not Author` in either mode. The milestone harness-check evidence is 34/34 exit 0. Rank twice produced byte-identical output. A 10-turn interview measured 24,468 kB peak RSS; rank measured 23,052 kB peak RSS (about 24 MiB and 22 MiB). These are template-mode CPU measurements, not GGUF/T4 measurements. No llama/GPU path ran on this host; the separate user-supplied T4 gate result is recorded in 8.3, and its two failing gates have not been re-measured after the fixes.
 
+### M5 delivery and measured evidence
+
+- **Hardening:** `tests/red_team/` has 45 tests covering repository injection in Python, JavaScript, Java and C++; answer injection; fairness pairs; edge cases; generic-cheater versus deep-author behavior; and determinism. Within these synthetic fixtures, injected text does not promote verdicts, flagged spans retain resolving evidence, nervous/fluent and swapped-name/college/location pairs retain matching report verdicts and levels, zero/empty/unlinked/failed-build cases stay conservative, and repeated repro/rank outputs are identical. These checks demonstrate the listed cases, not general security or fairness.
+- **Combined tests:** 348 unit + 45 red-team + 29 bonus-sourcing tests = 422 tests; the reported M5 run passed all 422 with zero warnings. These are CPU/template checks.
+- **Docker:** Root `Dockerfile` pins base-image digests, Python and transitive packages, uses the prebuilt `llama-cpp-python==0.4.9+cu124` cp311 wheel, and bakes in the GGUF after checking the exact size and full SHA-256 from `models.lock`. The image build took 261.58 s and produced 6,233,485,178 bytes (5.81 GiB). Offline `harness run`, `repro`, and `check`, plus direct stdio runs with `--network none`, succeeded. This proves packaging and offline protocol behavior; no GPU offload was exercised on this host.
+- **Kaggle notebook:** `submission_kaggle.ipynb` setup pins its dependencies and the `llama-cpp-python==0.4.9+cu130` cp313 wheel, downloads and verifies the locked GGUF, and its final cell is exactly `from harness import run` followed by `run(AIInterviewerCopilot())`. This entry contract is present; a T4 notebook execution is not verified here.
+- **Profiler:** `scripts/profile_latency.py` recorded CPU/template measurements for two 10-turn interviews: candidate_01 made 42 calls in 0.632 s total (`start` 0.335 s), candidate_02 took 0.594 s; ranking took 0.004 s total. Process peak RSS was 26.8 MiB; VRAM was unavailable. The separate T4 smoke-gate attempt exited 3 (`No module named 'llama_cpp'`, `measurement: false`). None of these profiler numbers is a T4, GPU, or GGUF measurement.
+- **Optional sourcing:** `bonus/sourcing/` is isolated from the core interviewer. Its deterministic JD vagueness gate can refuse with a reason; it extracts must-have/good-to-have requirements with verbatim JD quotes, provides a bounded public GitHub REST client and offline fixture client, verifies evidence locators, and exposes a CLI. Its 29 tests include isolation, offline determinism, refusal, rate-limit and verification behavior. This is a screening aid, not a hiring decision.
+
+| M5 choice | Implemented | Rejected alternative 1 | Rejected alternative 2 | Tested failure mode / limit |
+| --- | --- | --- | --- | --- |
+| Hardening evidence | Synthetic adversarial repo/answer inputs and paired fairness, edge and determinism tests | Rely only on ordinary unit tests | Treat one end-to-end score as proof of security/fairness | The 45-case suite passes for its fixtures; it cannot prove resilience to novel attacks or population-wide fairness |
+| Delivery | Pinned Docker image plus a Kaggle notebook entry point | Download model/dependencies at every run | Ship only one of Docker or notebook | Offline Docker protocol checks pass; notebook final-cell contract is present, but Kaggle/T4 execution is not verified |
+| Performance reporting | Label the profiler CPU/template and retain its failed T4 attempt separately | Extrapolate T4 throughput from CPU timings | Hide a gate failure or report unavailable VRAM as zero | Missing `llama_cpp` produces exit 3 and no measurement; GPU offload is unproven |
+| Bonus sourcing | Optional isolated module with offline fixture and bounded GitHub API | Import it into the core interview protocol | Require live network access for every sourcing test | 29 offline tests cover isolation and rate-limit handling; public metadata matches are not qualification proof |
+
 | Milestone | Tests | Harness evidence |
 | --- | --- | --- |
 | M2 | Forensic unit tests: sanitizer offsets, quote finder, Git plumbing, AST per language, claim checks, evidence verification, loader fallback and gate behavior; fixtures for failed build and `repo: null` | Fresh zero-turn runs for candidates 01–06: exit 0, zero problems/warnings/latency violations; start 0.182–0.304 s. |
 | M3 | Historical: 290 unittest tests and 128 pytest `tests/unit/test_m3_*.py` tests passed, covering EIG/tie-break/stop rules, grader bounds, fairness, injection notes, questions and empty answers | Historical M3 matrix 12/12, repro identical in both modes, max call latency 0.371 s (`start`), and 14/14 harness checks passed. The 10-turn interview used 23.8 MiB and rank 22.9 MB in template mode; these are not GGUF measurements, and the two T4 gates remain unremeasured. |
 | M4 | 348 unit tests pass, including 58 report/rank tests. Ordered verdict ladder, evidence gates, registry rows, duplicate/omitted job-fit behavior, and defensive rank reads are covered. The six-candidate template sample has no false `Not Author` (candidate 03 is `Author`; the rest are `Inconclusive`); rank permutation, prose-length and repeated-call tests pass. | CPU/template matrix and repro: 12/12 each exit 0 with zero warnings/problems; the milestone harness-check result is 34/34 exit 0. Rank twice is byte-identical. Peak RSS: about 24 MiB for a 10-turn interview and 22 MiB for rank. No GGUF/T4 measurements; two supplied T4 gates remain unremeasured. |
-| M5 | Red-team (injection in every source, adversarial answers); fairness swap (names, colleges, gender terms) gives identical verdicts and levels; profiler | Docker mode runs with `--gpus all`; Kaggle T4 notebook run |
+| M5 | 45 `tests/red_team/` cases cover injection, fairness pairs, edge cases, cheater-vs-author and determinism; combined 422 tests pass with zero warnings, including 29 isolated sourcing tests. CPU/template-only. | Docker build: 261.58 s; 6,233,485,178 bytes (5.81 GiB); offline `run`, `repro`, `check` and direct `--network none` stdio checks pass. Profiler: candidate_01 42 calls / 0.632 s (`start` 0.335 s), candidate_02 0.594 s, rank 0.004 s, peak RSS 26.8 MiB, VRAM n/a. T4 gate attempt exits 3; two supplied T4 gates remain un-remeasured. |
 
 ## 13. Decisions and open questions
 
@@ -559,9 +576,9 @@ M2 `start()` remains deterministic. M3 `record()` can call the grader; the model
 
 | ID | Question | Recommended default |
 | --- | --- | --- |
-| Q1 | The bonus candidate-sourcing task is not specified in the starter kit. What must it do? | Build an isolated offline screener over a local pool of candidate folders (start-only forensics plus JD relevance) in `bonus/sourcing/`; skip it if the spec differs |
+| Q1 | What acceptance criteria govern the optional bonus sourcing aid? | Keep the implemented JD gate, quoted requirement extraction, offline fixtures and bounded GitHub client isolated until any external acceptance criteria require a change |
 | Q2 | A repo that links to no resume project: list it as an extra project or omit it? | List it as an extra project named after the repo |
 | Q3 | Is zero warnings a hard gate, or is exit 0 enough? | Zero warnings is a hard gate |
-| Q4 | Primary submission form: Docker or notebook? | Docker primary; notebook as a second entry in M5 |
+| Q4 | Can GPU offload and post-fix T4 determinism/cache behavior be claimed as verified? | No. Re-run `scripts/t4_smoke_gate.py` on a T4; both `identical_greedy` and `prefix_reuse_ratio` remain un-remeasured after the runtime changes |
 | Q5 | Should overall `Author` need every discussed repo project to be `Author`? | No: one `Author` project and no `Not Author` project is enough; per-project verdicts carry the detail |
 | Q6 | Candidate answers in languages other than English? | Prompts in English; the model handles other languages; no translation step |
