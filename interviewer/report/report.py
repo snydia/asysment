@@ -51,8 +51,32 @@ def _graded_answers(turns):
     return graded
 
 
+_HYPOTHESIS_ROWS = (
+    ("p_h_author", "author"),
+    ("p_h_reader", "reader"),
+    ("p_h_ai_assist", "ai assist"),
+)
+
+
+def _triangle(belief, name):
+    """The 3-way posterior for a project, or ``None`` when it is unavailable."""
+    tri = getattr(belief, "tri_posterior", None)
+    if callable(tri):
+        try:
+            values = tuple(float(value) for value in tri(name))
+        except Exception:
+            values = ()
+        if len(values) == 3:
+            return values
+    posterior = posterior_value(belief, name)
+    if posterior is None:
+        return None
+    rest = max(0.0, 1.0 - posterior)
+    return (posterior, rest * 0.5, rest * 0.5)
+
+
 def _heuristics(state):
-    """The registry table plus one authorship posterior row per project."""
+    """The registry table plus authorship rows per project."""
     try:
         features = state._features()
     except Exception:
@@ -86,6 +110,36 @@ def _heuristics(state):
                 "source": "DESIGN section 6.1",
             }
         )
+        # Milestone 7 R3: the same posterior split into three hypotheses.
+        triangle = _triangle(belief, name)
+        if triangle is None:
+            leader = None
+        else:
+            leader = 0
+            for index in range(1, 3):
+                if triangle[index] > triangle[leader]:
+                    leader = index
+        for index, (key, label) in enumerate(_HYPOTHESIS_ROWS):
+            if triangle is None:
+                three_value = "n/a"
+                three_verdict = "no posterior value"
+            else:
+                three_value = round(triangle[index], 6)
+                three_verdict = (
+                    "%s hypothesis leads" % _HYPOTHESIS_ROWS[leader][1]
+                    if index == leader
+                    else "behind the leading hypothesis"
+                )
+            rows.append(
+                {
+                    "name": "Three-way posterior %s %s" % (label, name),
+                    "key": "%s_%s" % (key, name),
+                    "raw_value": three_value,
+                    "threshold": "3-way posterior",
+                    "verdict": three_verdict,
+                    "source": "Milestone 7 R3: three-hypothesis posterior",
+                }
+            )
     return rows
 
 

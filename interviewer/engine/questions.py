@@ -6,9 +6,12 @@ fabricated line.  Templates are a fixed list; a counterfactual is appended for
 the artifact types the code index detected.
 """
 
+import hashlib
 import re
+from dataclasses import replace
 
 from ..analysis.centrality import is_demoted
+from ..analysis.surprisal import format_probe, rank_spans
 from ..heuristics import constant_value
 from ..report.requirement_evidence import attachable, project_evidence
 from ..util.text import is_boilerplate
@@ -17,6 +20,9 @@ from .state import AREAS, AREA_ORDER, QuestionCandidate
 _ANSWER_KEY_MAX = constant_value("answer_key_max_tokens", 6)
 _ANSWER_KEY_MIN = constant_value("answer_key_min_tokens", 3)
 _COMMIT_RANKED_WEIGHT = float(constant_value("commit_ranked_weight", 2.0))
+_SURPRISAL_SPAN_CAP = int(constant_value("surprisal_span_cap", 6))
+_SURPRISAL_PROBE_COUNT = int(constant_value("surprisal_probe_count", 2))
+_SURPRISAL_MIN_SCORE = float(constant_value("surprisal_min_score", 0.0))
 
 _TOKEN = re.compile(r"[a-z0-9_+#.]{4,}")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{3,}")
@@ -75,6 +81,22 @@ _TEMPLATE_ORDER = (
     "commit_walkthrough",
     "overview",
     "requirements_link",
+    "surprisal_probe",
+    "mutation_probe",
+    "commit_probe",
+    "commitment_probe",
+)
+
+# Templates that only a person with repository-specific knowledge can answer.
+# The policy and the belief update treat them as quirk probes (Milestone 7).
+_QUIRK_TEMPLATES = frozenset(
+    (
+        "surprisal_probe",
+        "mutation_probe",
+        "commit_probe",
+        "commitment_probe",
+        "commit_walkthrough",
+    )
 )
 
 _REASONS = {
@@ -88,6 +110,10 @@ _REASONS = {
     "commit_walkthrough": "Ownership: history knowledge the README does not give.",
     "overview": "Project overview: level 1 is what the project does.",
     "requirements_link": "Job fit: link your work to one job-description requirement.",
+    "surprisal_probe": "Understanding: unusual code is the hardest thing to explain without having written it.",
+    "mutation_probe": "Understanding: predict the behaviour change of a one-token mutation.",
+    "commit_probe": "Ownership: the line's own history, not the README.",
+    "commitment_probe": "Design reasoning: the earlier claim either still holds or it does not.",
 }
 
 _FOLLOW_UP = {
@@ -101,6 +127,10 @@ _FOLLOW_UP = {
     "commit_walkthrough": "What did you learn from that commit that the README omits?",
     "overview": "Which part of the project did you build yourself?",
     "requirements_link": "Which requirement is least covered by your work, and why?",
+    "surprisal_probe": "Which input reaches that branch, and what breaks if it goes away?",
+    "mutation_probe": "Which test would catch that behaviour change, and why?",
+    "commit_probe": "What was the state of that line before that commit?",
+    "commitment_probe": "What in the code would prove that claim wrong?",
 }
 
 _COUNTERFACTUALS = {
@@ -523,7 +553,8 @@ def _line_count(project, path, limit):
 
 
 def _candidate(project, area, target, template_id, question, anchor, answer_key,
-               requirement_ids=(), relevance_rank=0, project_name=None, follow_up=None):
+               requirement_ids=(), relevance_rank=0, project_name=None, follow_up=None,
+               quirk=None):
     name = project_name if project_name is not None else getattr(project, "name", "")
     question = _one_line(question)
     if not question:
@@ -547,10 +578,152 @@ def _candidate(project, area, target, template_id, question, anchor, answer_key,
         requirement_ids=tuple(requirement_ids or ()),
         relevance_rank=int(relevance_rank),
         follow_up=_one_line(follow_up or _FOLLOW_UP.get(template_id, "")) or None,
+        quirk=(template_id in _QUIRK_TEMPLATES) if quirk is None else bool(quirk),
     )
 
 
-def _project_candidates(project, relevance_rank, requirements, store, code_reader=None):
+def _surprisal_candidates(project, relevance_rank, store, code_reader, spans):
+    """``surprisal_probe``, ``mutation_probe`` and ``commit_probe`` candidates.
+
+    Only the top ranked core spans are probed, every candidate is anchored to
+    committed ``main`` and a span whose anchor does not resolve is skipped.  The
+    function is pure given the spans, so two runs build the same bank.
+    """
+    name = getattr(project, "name", "")
+    repo = getattr(project, "repo", None)
+    if not repo or code_reader is None or not spans:
+        return []
+    limit = max(0, _SURPRISAL_PROBE_COUNT)
+    chosen = [
+        span
+        for span in spans
+        if float(getattr(span, "score", 0.0) or 0.0) >= _SURPRISAL_MIN_SCORE
+    ][:limit]
+    result = []
+    for span in chosen:
+        path = getattr(span, "path", "")
+        start = int(getattr(span, "start_line", 1) or 1)
+        end = int(getattr(span, "end_line", start) or start)
+        anchor = _code_anchor(store, repo, path, start, end)
+        if anchor is None:
+            continue
+        key = _key_for(
+            code_reader,
+            repo,
+            path,
+            start,
+            end,
+            path,
+            prefer=(getattr(span, "name", "") or "",),
+            exclude=(name,) + tuple(_DOC_CONFIG_TOKENS),
+        )
+        candidate = _candidate(
+            project,
+            "understanding",
+            3,
+            "surprisal_probe",
+            "In `%s`, the code at line %d does something unusual. "
+            "Why is it written that way, and what breaks if it changes?"
+            % (path, start),
+            anchor,
+            key,
+            relevance_rank=relevance_rank,
+        )
+        if candidate is not None:
+            # One probe per span: the start line makes the id unique when two
+            # spans share a project, level and template.
+            result.append(replace(candidate, id="%s:%d" % (candidate.id, start)))
+        payload = format_probe(span, _read_span(code_reader, repo, path, start, end))
+        mutation = payload.get("mutation") if isinstance(payload, dict) else None
+        if isinstance(mutation, dict):
+            question = "If `%s` on line %d of `%s` became `%s`, what behaviour would change?" % (
+                mutation.get("before", ""),
+                int(mutation.get("line", start) or start),
+                path,
+                mutation.get("after", ""),
+            )
+        else:
+            question = "In `%s`, explain the exact behaviour of line %d." % (path, start)
+        candidate = _candidate(
+            project,
+            "understanding",
+            3,
+            "mutation_probe",
+            question,
+            anchor,
+            key,
+            relevance_rank=relevance_rank,
+        )
+        if candidate is not None:
+            result.append(replace(candidate, id="%s:%d" % (candidate.id, start)))
+
+    commit = _commit_probe_candidate(project, relevance_rank, store, code_reader, chosen, name,
+                                     repo)
+    if commit is not None:
+        result.append(commit)
+    return result
+
+
+def _commit_probe_candidate(project, relevance_rank, store, code_reader, spans, name, repo):
+    """One ``commit_probe`` for the blame sha of the highest ranked span."""
+    try:
+        from ..analysis.gitrepo import GitRepo
+
+        git = GitRepo(_repo_path(store, repo))
+    except Exception:
+        return None
+    for span in spans:
+        path = getattr(span, "path", "")
+        start = int(getattr(span, "start_line", 1) or 1)
+        end = int(getattr(span, "end_line", start) or start)
+        middle = start + (end - start) // 2
+        try:
+            rows = git.blame_range(path, middle, middle)
+        except Exception:
+            rows = []
+        sha = rows[0][0] if rows else ""
+        if not sha:
+            continue
+        anchor = _commit_anchor(store, repo, sha)
+        if anchor is None:
+            continue
+        subject = ""
+        try:
+            for commit in git.commits():
+                if getattr(commit, "sha", "") == sha:
+                    subject = _one_line(getattr(commit, "subject", ""))
+                    break
+        except Exception:
+            subject = ""
+        label = subject or sha[:7]
+        span_text = _read_span(code_reader, repo, path, start, end)
+        return _candidate(
+            project,
+            "ownership",
+            3,
+            "commit_probe",
+            "Line %d of `%s` was last changed in commit `%s`. "
+            "What did that change do, and why was it needed?"
+            % (middle, path, label),
+            anchor,
+            _key_for(
+                code_reader,
+                repo,
+                path,
+                start,
+                end,
+                span_text,
+                subject,
+                prefer=(getattr(span, "name", "") or "",),
+                exclude=(name,) + tuple(_DOC_CONFIG_TOKENS),
+            ),
+            relevance_rank=relevance_rank,
+        )
+    return None
+
+
+def _project_candidates(project, relevance_rank, requirements, store, code_reader=None,
+                        surprisal_spans=None):
     name = getattr(project, "name", "")
     repo = getattr(project, "repo", None)
     result = []
@@ -800,6 +973,19 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
                     )
                 )
 
+    if repo:
+        spans = surprisal_spans
+        if spans is None:
+            spans = rank_spans(
+                getattr(project, "index", None),
+                code_reader,
+                limit=_SURPRISAL_SPAN_CAP,
+                repo=repo,
+            )
+        result.extend(
+            _surprisal_candidates(project, relevance_rank, store, code_reader, spans)
+        )
+
     overview_anchor = None
     section = getattr(project, "section_text", "")
     if not repo and section:
@@ -824,15 +1010,80 @@ def _repo_path(store, repo):
     return repos.get(repo, "")
 
 
-def build_bank(projects, requirements, store, code_reader=None):
-    """Return the deterministic question bank for the current session."""
+def commitment_probe(project, commitment, store):
+    """A later-turn probe that re-tests one earlier design/evolution claim.
+
+    ``commitment`` is the lightweight commitment-log entry the belief keeps
+    (``turn``, ``area``, ``project``, ``tokens``, ``quote``, ``kind``).  The
+    anchor is the entry's stored evidence when it still resolves, else a resume
+    quote anchor; a candidate is never emitted without a resolvable anchor when
+    the entry carries one.
+    """
+    if not isinstance(commitment, dict):
+        return None
+    name = getattr(project, "name", "")
+    quote = _one_line(commitment.get("quote") or "")
+    tokens = tuple(str(token) for token in commitment.get("tokens") or ())
+    kind = str(commitment.get("kind") or "")
+    try:
+        turn = int(commitment.get("turn") or 0)
+    except (TypeError, ValueError):
+        turn = 0
+    anchor = None
+    raw = commitment.get("anchor")
+    if isinstance(raw, dict) and store is not None:
+        try:
+            store.resolve(raw)
+            anchor = dict(raw)
+        except Exception:
+            anchor = None
+    if anchor is None and quote:
+        anchor = _resume_anchor(store, quote)
+    statement = quote or "a design choice you described earlier"
+    target = 3 if kind in ("design", "evolution") else 2
+    candidate = _candidate(
+        project,
+        "design_reasoning",
+        target,
+        "commitment_probe",
+        "Earlier you said `%s` about %s. Does that still hold, and what in the code makes it true?"
+        % (statement, name or "the project"),
+        anchor,
+        _answer_key(quote, *tokens, exclude=(name,) + tuple(_DOC_CONFIG_TOKENS)),
+    )
+    if candidate is None:
+        return None
+    # Two commitments may share a project, turn and level, so the id also
+    # carries a stable digest of the proposition itself.
+    proposition = quote or " ".join(tokens) or "commitment"
+    digest = hashlib.sha1(proposition.casefold().encode("utf-8")).hexdigest()[:12]
+    return replace(
+        candidate, id="commitment_probe:%s:%d:%d:%s" % (name, turn, target, digest)
+    )
+
+
+def build_bank(projects, requirements, store, code_reader=None, surprisal_spans=None):
+    """Return the deterministic question bank for the current session.
+
+    ``surprisal_spans`` maps a project name to the ranked spans the start pass
+    already scored; a project without an entry falls back to the deterministic
+    structural ranking, so the bank is never missing a probe it could anchor.
+    """
     projects = list(projects or ())
     requirements = tuple(requirements or ())
+    spans_by_project = surprisal_spans if isinstance(surprisal_spans, dict) else {}
     bank = []
     for rank, project in enumerate(projects):
         try:
             bank.extend(
-                _project_candidates(project, rank, requirements, store, code_reader)
+                _project_candidates(
+                    project,
+                    rank,
+                    requirements,
+                    store,
+                    code_reader,
+                    spans_by_project.get(getattr(project, "name", "")),
+                )
             )
         except Exception:
             continue
@@ -912,6 +1163,7 @@ def build_bank(projects, requirements, store, code_reader=None):
                 requirement_ids=candidate.requirement_ids,
                 relevance_rank=candidate.relevance_rank,
                 follow_up=candidate.follow_up,
+                quirk=candidate.quirk,
             )
         )
     return deduped
@@ -949,6 +1201,21 @@ def classify_question(text, projects):
     if any(word in text for word in ("job", "requirement", "team", "tests cover")):
         area = "job_fit"
         template = "requirements_link"
+    if "earlier you said" in text:
+        area = "design_reasoning"
+        template = "commitment_probe"
+    elif "does something unusual" in text or "something unusual" in text:
+        area = "understanding"
+        template = "surprisal_probe"
+    elif "would change" in text and "became" in text:
+        area = "understanding"
+        template = "mutation_probe"
+    elif "exact behaviour of line" in text:
+        area = "understanding"
+        template = "mutation_probe"
+    elif "last changed" in text and "commit" in text:
+        area = "ownership"
+        template = "commit_probe"
     if area not in AREAS:
         area = "understanding"
     target = {"ownership": 2, "understanding": 2, "design_reasoning": 3, "job_fit": 2}[area]

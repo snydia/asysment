@@ -6,6 +6,7 @@ hard-coded here.
 """
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -16,6 +17,13 @@ PASS = "pass"
 PARTIAL = "partial"
 FAIL = "fail"
 OUTCOMES = (PASS, PARTIAL, FAIL)
+
+# Milestone 7 R3: three hypotheses.  ``H_AUTHOR`` keeps its authoritative
+# log-odds store; the two non-author hypotheses share the remaining mass.
+H_AUTHOR = "author"
+H_READER = "reader"
+H_AI_ASSIST = "ai_assist"
+HYPOTHESES = (H_AUTHOR, H_READER, H_AI_ASSIST)
 
 COVERAGE_STATES = ("not_discussed", "discussed", "covered")
 
@@ -82,6 +90,59 @@ _AUTHORSHIP = {
         constant_value("authorship_fail_not_author", 0.36),
     ),
 }
+
+_HYPOTHESIS_AUTHOR = (
+    constant_value("hypothesis_author_pass", 0.80),
+    constant_value("hypothesis_author_partial", 0.15),
+    constant_value("hypothesis_author_fail", 0.05),
+)
+# Ordinary turns: a reader and an AI-assisted author differ only mildly.
+_HYPOTHESIS_OUTCOMES = {
+    H_AUTHOR: _HYPOTHESIS_AUTHOR,
+    H_READER: (
+        constant_value("hypothesis_reader_pass", 0.45),
+        constant_value("hypothesis_reader_partial", 0.35),
+        constant_value("hypothesis_reader_fail", 0.20),
+    ),
+    H_AI_ASSIST: (
+        constant_value("hypothesis_ai_pass", 0.55),
+        constant_value("hypothesis_ai_partial", 0.30),
+        constant_value("hypothesis_ai_fail", 0.15),
+    ),
+}
+# A repository-specific quirk probe separates the two non-author hypotheses:
+# a reader fails it (they never wrote the code), an AI-assisted author can
+# pass it but fails it more often than the reader.
+_HYPOTHESIS_OUTCOMES_QUIRK = {
+    H_AUTHOR: _HYPOTHESIS_AUTHOR,
+    H_READER: (
+        constant_value("hypothesis_reader_quirk_pass", 0.15),
+        constant_value("hypothesis_reader_quirk_partial", 0.35),
+        constant_value("hypothesis_reader_quirk_fail", 0.50),
+    ),
+    H_AI_ASSIST: (
+        constant_value("hypothesis_ai_quirk_pass", 0.10),
+        constant_value("hypothesis_ai_quirk_partial", 0.25),
+        constant_value("hypothesis_ai_quirk_fail", 0.65),
+    ),
+}
+
+_HYPOTHESIS_PRIOR_READER = constant_value("hypothesis_prior_reader", 0.5)
+_HYPOTHESIS_PRIOR_AI_ASSIST = constant_value("hypothesis_prior_ai_assist", 0.5)
+_COMMITMENT_LOG_CAP = constant_value("commitment_log_cap", 8)
+_COMMITMENT_TOKEN_OVERLAP = constant_value("commitment_token_overlap", 2)
+_NEGATIONS = (
+    "not",
+    "never",
+    "n't",
+    "no longer",
+    "instead of",
+    "rather than",
+    "removed",
+    "dropped",
+    "stopped",
+    "abandoned",
+)
 
 
 def sigmoid(value):
@@ -216,6 +277,10 @@ class Belief(object):
     coverage: Dict[str, List[float]] = field(default_factory=dict)
     requirement_ids: Tuple[str, ...] = ()
     last_best_eig: Optional[float] = None
+    # Milestone 7 R3: (reader, ai_assist) shares of the non-author mass, and a
+    # lightweight design/evolution commitment log per project.
+    not_author_split: Dict[str, Tuple[float, float]] = field(default_factory=dict)
+    commitments: Dict[str, List[dict]] = field(default_factory=dict)
 
     @classmethod
     def from_projects(cls, projects, requirements=()):
@@ -243,11 +308,39 @@ class Belief(object):
             level_dist=level_dist,
             coverage=coverage,
             requirement_ids=requirement_ids,
+            not_author_split=dict(
+                (name, (_HYPOTHESIS_PRIOR_READER, _HYPOTHESIS_PRIOR_AI_ASSIST))
+                for name in names
+            ),
+            commitments=dict((name, []) for name in names),
         )
 
     # -- reads ---------------------------------------------------------
     def posterior(self, project):
         return sigmoid(self.authorship_logodds.get(project, 0.0))
+
+    def _split(self, project):
+        """The normalised (reader, ai_assist) shares of the non-author mass."""
+        reader, ai = self.not_author_split.get(
+            project, (_HYPOTHESIS_PRIOR_READER, _HYPOTHESIS_PRIOR_AI_ASSIST)
+        )
+        reader = float(reader)
+        ai = float(ai)
+        total = reader + ai
+        if total <= 0.0:
+            return (0.5, 0.5)
+        return (reader / total, ai / total)
+
+    def tri_posterior(self, project):
+        """``(P(author), P(reader), P(ai_assist))``; the three sum to one.
+
+        ``P(author)`` is exactly ``posterior(project)`` so the declared
+        authorship value keeps its meaning.
+        """
+        author = self.posterior(project)
+        reader_share, ai_share = self._split(project)
+        rest = max(0.0, 1.0 - author)
+        return (author, rest * reader_share, rest * ai_share)
 
     def coverage_entropy(self, requirement_id):
         distribution = self.coverage.get(requirement_id)
@@ -307,6 +400,15 @@ class Belief(object):
         contradicts = grade.get("consistency") == "contradicts_code"
         matched = _as_int(grade.get("matched_keys"))
 
+        # Milestone 7 R3: a later answer that negates an earlier design or
+        # evolution commitment collapses that turn's non-author likelihood
+        # toward fail.  The check is additive and never raises.
+        if grade.get("commitment_consistency") is None:
+            commitment = self.check_commitment(grade)
+            if commitment is not None:
+                grade["commitment_consistency"] = commitment
+        commitment_contradicts = grade.get("commitment_consistency") == "contradicts"
+
         # An empty answer is not evidence about level, coverage or authorship;
         # it only reaches the fail-close hook.
         if answer_words <= 0:
@@ -356,8 +458,110 @@ class Belief(object):
                 # contradiction or an explicit disclosure does.
                 if grade.get("consistency") == "contradicts_code" or disclosure:
                     self._add_logodds(project, _LLR_FAIL)
+
+        # Non-author refinement: only an affirmative turn moves the reader /
+        # ai-assist split, so a nervous or empty answer never shifts it.  A
+        # contradiction (or a contradicted commitment) collapses the column
+        # toward fail, which is what separates a reader from an AI-assisted
+        # author on a repository-specific quirk probe.
+        if affirmative:
+            self._update_non_author_split(
+                project,
+                result,
+                bool(grade.get("quirk")),
+                contradicts or commitment_contradicts,
+            )
+        # Keep a bounded commitment log for later cross-turn probes.
+        self.record_commitment(grade)
+
         self._close_on_fail(project, area, target, grade, result)
         return result
+
+    def _update_non_author_split(self, project, result, quirk, collapse):
+        if project is None:
+            return
+        reader_share, ai_share = self._split(project)
+        column = OUTCOMES.index(FAIL) if collapse else OUTCOMES.index(result)
+        rows = _HYPOTHESIS_OUTCOMES_QUIRK if quirk else _HYPOTHESIS_OUTCOMES
+        reader_likelihood = rows[H_READER][column]
+        ai_likelihood = rows[H_AI_ASSIST][column]
+        reader_weight = reader_share * reader_likelihood
+        ai_weight = ai_share * ai_likelihood
+        total = reader_weight + ai_weight
+        if total <= 0.0:
+            return
+        self.not_author_split[project] = (
+            reader_weight / total,
+            ai_weight / total,
+        )
+
+    # -- commitment log (Milestone 7 R3) -------------------------------
+    def record_commitment(self, grade):
+        """Remember design/evolution propositions for a later probe."""
+        grade = grade or {}
+        project = grade.get("project")
+        if project is None:
+            return
+        entries = self.commitments.setdefault(project, [])
+        turn = _as_int(grade.get("turn"), 0)
+        anchor = grade.get("anchor")
+        for proposition in grade.get("propositions") or ():
+            if not isinstance(proposition, dict):
+                continue
+            kind = proposition.get("kind")
+            if kind not in ("design", "evolution"):
+                continue
+            tokens = tuple(str(token) for token in proposition.get("tokens") or ())
+            if not tokens:
+                continue
+            quote = proposition.get("answer_quote") or proposition.get("canonical") or ""
+            entry = {
+                "turn": turn,
+                "area": grade.get("area") or "",
+                "project": project,
+                "tokens": tokens,
+                "quote": quote,
+                "kind": kind,
+            }
+            if isinstance(anchor, dict):
+                entry["anchor"] = dict(anchor)
+            if entry in entries:
+                continue
+            entries.append(entry)
+        cap = _as_int(_COMMITMENT_LOG_CAP, 8)
+        if cap > 0 and len(entries) > cap:
+            del entries[: len(entries) - cap]
+
+    def check_commitment(self, grade):
+        """``contradicts``/``consistent``/``None`` for one new answer."""
+        grade = grade or {}
+        project = grade.get("project")
+        if project is None:
+            return None
+        entries = self.commitments.get(project) or ()
+        if not entries:
+            return None
+        turn = _as_int(grade.get("turn"), 0)
+        minimum = max(1, _as_int(_COMMITMENT_TOKEN_OVERLAP, 2))
+        found = None
+        for proposition in grade.get("propositions") or ():
+            if not isinstance(proposition, dict):
+                continue
+            tokens = set(str(token) for token in proposition.get("tokens") or ())
+            if not tokens:
+                continue
+            canonical = str(proposition.get("canonical") or "").casefold()
+            for entry in entries:
+                if _as_int(entry.get("turn"), 0) == turn:
+                    continue
+                shared = tokens & set(entry.get("tokens") or ())
+                if len(shared) < minimum:
+                    continue
+                if _negates(canonical):
+                    return "contradicts"
+                if found is None:
+                    found = "consistent"
+        return found
 
     def _close_on_fail(self, project, area, target, grade, result):
         # A fail closes higher levels; this is a State concern, but the caller
@@ -372,6 +576,20 @@ class Belief(object):
         # The [-1, 1] clip applies to the forensic prior only (DESIGN 5.3):
         # answer LLRs must be able to push P outside [0.27, 0.73].
         self.authorship_logodds[project] = current + value
+
+
+def _negates(canonical):
+    """True when a de-stylised clause negates the earlier claim it repeats."""
+    lowered = re.sub(r"[^a-z0-9']+", " ", (canonical or "").casefold())
+    text = " %s " % re.sub(r"\s+", " ", lowered).strip()
+    if "n't" in text:
+        return True
+    for negation in _NEGATIONS:
+        if negation == "n't":
+            continue
+        if " %s " % negation in text:
+            return True
+    return False
 
 
 def _has_anchor(grade):

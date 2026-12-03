@@ -9,6 +9,7 @@ import re
 from dataclasses import replace
 
 from . import config
+from .analysis import surprisal as analysis_surprisal
 from .analysis.ast_index import index_repo
 from .analysis.centrality import analyse as analyse_files
 from .analysis.centrality import representative_by_language
@@ -138,6 +139,7 @@ class Session(object):
         self.resume_projects = []
         self.belief = None
         self.interview_state = None
+        self.surprisal_spans = {}
         self.source_flags = []
         self.last_candidate = None
         self._started = False
@@ -249,13 +251,20 @@ class Session(object):
             )
             self.belief = engine_belief.Belief.from_projects(projects, self.requirements)
             self.source_flags = self._source_flags(resume_doc, builds, projects, repo_map)
+            code_reader = lambda repo, path: self._committed_text(repo, path, repo_map)
+            try:
+                self.surprisal_spans = self._surprisal_pass(
+                    projects, code_reader, deadline
+                )
+            except Exception as exc:
+                config.log("surprisal pass failed (%s); continuing without probes" % (exc,))
+                self.surprisal_spans = {}
             self.question_bank = engine_questions.build_bank(
                 projects,
                 self.requirements,
                 self.store,
-                code_reader=lambda repo, path: self._committed_text(
-                    repo, path, repo_map
-                ),
+                code_reader=code_reader,
+                surprisal_spans=self.surprisal_spans,
             )
             self.interview_state = InterviewState(
                 mode=self.mode,
@@ -289,6 +298,7 @@ class Session(object):
         self.resume_projects = []
         self.belief = None
         self.interview_state = None
+        self.surprisal_spans = {}
         self.source_flags = []
         self.last_candidate = None
         self.store = EvidenceStore()
@@ -315,6 +325,94 @@ class Session(object):
         if not data:
             return ""
         return data.decode("utf-8", "replace")
+
+    # -- Milestone 7 R1: bounded code-surprisal pass -------------------
+    def _surprisal_model(self):
+        """The already loaded model, or ``None`` without touching the GPU."""
+        llm = self._llm
+        if llm is None or getattr(llm, "backend", "") != "llama":
+            return None
+        try:
+            ensure = getattr(llm, "_ensure_loaded", None)
+            if callable(ensure) and not ensure():
+                return None
+        except Exception:
+            return None
+        return getattr(llm, "_model", None)
+
+    @staticmethod
+    def _span_text(text, start, end):
+        lines = (text or "").splitlines()
+        first = max(1, int(start))
+        last = max(first, int(end))
+        return "\n".join(lines[first - 1 : last])
+
+    def _surprisal_pass(self, projects, code_reader, deadline):
+        """Rank committed core spans per project; never raise, never warn.
+
+        Template/mock mode uses the deterministic structural score only: the
+        model is never loaded and the network is never touched.  Llama mode
+        re-scores the structural candidates with the already loaded context,
+        inside a bounded budget, and falls back to the structural score on any
+        failure.
+        """
+        spans = {}
+        cap = int(constant_value("surprisal_span_cap", 6))
+        if cap <= 0:
+            return spans
+        budget = Deadline(
+            min(float(constant_value("surprisal_budget_seconds", 25)), 30.0)
+        )
+        model = self._surprisal_model()
+        for project in projects or ():
+            if deadline.expired() or budget.expired():
+                break
+            repo = getattr(project, "repo", None)
+            index = getattr(project, "index", None)
+            if not repo or index is None:
+                continue
+            try:
+                ranked = analysis_surprisal.rank_spans(
+                    index, code_reader, limit=cap, repo=repo
+                )
+            except Exception as exc:
+                config.log("surprisal ranking failed (%s); continuing without probes" % (exc,))
+                continue
+            if model is not None and ranked:
+                ranked = self._llama_rescore(model, repo, code_reader, ranked, budget, deadline)
+            spans[getattr(project, "name", "")] = ranked
+        return spans
+
+    def _llama_rescore(self, model, repo, code_reader, ranked, budget, deadline):
+        rescored = []
+        for span in ranked:
+            if budget.expired() or deadline.expired():
+                rescored.append(span)
+                continue
+            # The pass may only use the tighter of its own budget and whatever
+            # is left of the start deadline, so it can never outlive the start.
+            remaining = budget.remaining()
+            if deadline is not None:
+                remaining = min(remaining, deadline.remaining())
+            span_deadline = Deadline(max(0.0, remaining))
+            try:
+                text = self._span_text(
+                    code_reader(repo, span.path), span.start_line, span.end_line
+                )
+                values = analysis_surprisal.llama_span_surprisal(
+                    model, text, deadline=span_deadline
+                )
+            except Exception:
+                values = []
+            if values:
+                score = round(sum(values) / float(len(values)), 6)
+                rescored.append(replace(span, score=score, mode="llama"))
+            else:
+                rescored.append(span)
+        rescored.sort(
+            key=lambda span: (-span.score, span.path, span.start_line, span.name)
+        )
+        return rescored
 
     def _source_flags(self, resume_doc, builds, projects, repo_map):
         """Collect injection flags from the resume, then build logs, then code.
@@ -797,6 +895,12 @@ class Session(object):
             self.last_candidate = None
             if state.asked_count >= config.MAX_QUESTIONS:
                 reason = "The interview reached the ten-question cap."
+            elif getattr(state, "voi_stop", False):
+                reason = (
+                    "AI-only mode stopped on value of information: every possible "
+                    "answer to the remaining questions would leave the authorship "
+                    "verdict unchanged."
+                )
             elif self.mode == "ai_only" and state.early_stop:
                 reason = (
                     "AI-only mode stopped: the authorship and level beliefs are decided, "
@@ -865,6 +969,7 @@ class Session(object):
             answer_key=tuple(answer_key or ()),
             requirement_ids=tuple(requirement_ids or ()),
             follow_up=follow_up,
+            quirk=bool(getattr(candidate, "quirk", False)) if candidate is not None else False,
         )
         state.turns.append(turn)
         state.pending = turn
@@ -910,6 +1015,7 @@ class Session(object):
                 answer_key=candidate.answer_key if candidate is not None else (),
                 requirement_ids=candidate.requirement_ids if candidate is not None else (),
                 follow_up=candidate.follow_up if candidate is not None else None,
+                quirk=bool(getattr(candidate, "quirk", False)) if candidate is not None else False,
             )
             state.turns.append(turn)
             self.asked_count = state.asked_count
@@ -918,8 +1024,15 @@ class Session(object):
         self.store.answers[turn.turn] = answer
         state.pending = None
         self.pending = None
+        repo = None
+        for project in self.projects or ():
+            if getattr(project, "name", "") == updated.project:
+                repo = getattr(project, "repo", None)
+                break
         if not answer.strip():
-            grade = engine_grader.template_grade(updated, "", ())
+            grade = engine_grader.template_grade(
+                updated, "", (), store=self.store, repo=repo
+            )
             updated = replace(updated, grade=grade, quote="", flags=(), manipulation=False)
             state.turns[-1] = updated
             self.belief.update(grade)
@@ -935,7 +1048,12 @@ class Session(object):
 
         deadline = Deadline(config.CALL_DEADLINE_SECONDS)
         grade = engine_grader.grade(
-            updated, self._dossier(), self._llm, deadline
+            updated,
+            self._dossier(),
+            self._llm,
+            deadline,
+            store=self.store,
+            repo=repo,
         )
         flags = tuple(grade.get("flags") or ())
         quotes = grade.get("quotes") or []

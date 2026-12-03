@@ -34,6 +34,7 @@ class QuestionCandidate(object):
     requirement_ids: Tuple[str, ...] = ()
     relevance_rank: int = 0
     follow_up: Optional[str] = None
+    quirk: bool = False
 
     def sort_key(self):
         return (
@@ -63,6 +64,10 @@ class TurnRecord(object):
     answer_key: Tuple[str, ...] = ()
     requirement_ids: Tuple[str, ...] = ()
     follow_up: Optional[str] = None
+    # True when the question is a repository-specific quirk probe
+    # (surprisal/mutation/commit/commitment); the belief update gives it the
+    # reader-vs-AI-assist likelihood columns.
+    quirk: bool = False
 
 
 @dataclass
@@ -79,6 +84,9 @@ class InterviewState(object):
     flags: Tuple[dict, ...] = ()
     last_best_eig: Optional[float] = None
     early_stop: bool = False
+    # Set only by the ai_only value-of-information stop (Milestone 7 R3), so
+    # ``suggest()`` can say why the interview ended.
+    voi_stop: bool = False
     store: Optional[object] = None
 
     @property

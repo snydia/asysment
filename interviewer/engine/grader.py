@@ -6,6 +6,7 @@ only supplies labels; ``outcome`` is always derived here.
 """
 
 import re
+from dataclasses import dataclass
 
 from ..heuristics import constant_value
 from ..ingest.sanitize import sanitize
@@ -144,14 +145,90 @@ def _rationale_contradicts(rationale, matched, credited, answer_key):
     return False
 
 
-def _match_quote(answer, token):
+# Meta/question frames.  An answer that only echoes the question's identifiers
+# ("the question asks about the parser and the cache") is not evidence that the
+# candidate understands them, so a key occurrence inside such a clause needs
+# its own concrete explanation to be credited.
+_META_PHRASES = (
+    "the question",
+    "asks about",
+    "you asked",
+    "your question",
+    "i cannot explain",
+    "i can't explain",
+    "i don't know",
+    "i do not know",
+    "i have no idea",
+    "i did not write",
+    "i didn't write",
+    "not my code",
+)
+_META_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:%s)(?![A-Za-z0-9_])"
+    % "|".join(
+        r"\s+".join(re.escape(word) for word in phrase.split(" "))
+        for phrase in sorted(_META_PHRASES, key=len, reverse=True)
+    ),
+    re.IGNORECASE,
+)
+# Frame vocabulary: it never counts as the concrete explanation a meta clause
+# needs (interrogatives and the meta verbs themselves).
+_META_WORDS = frozenset(
+    (
+        "question", "questions", "ask", "asks", "asked", "asking",
+        "answer", "answers", "answered", "explain", "explains", "explained",
+        "explaining", "know", "knows", "knew", "known", "idea", "wonder",
+        "remember", "sure", "what", "which", "who", "whom", "whose", "why",
+        "how",
+    )
+)
+_META_MIN_TOKENS = constant_value("grader_meta_min_tokens", 2)
+_CLAUSE_SPLIT_MIN_TOKENS = constant_value("clause_split_min_tokens", 3)
+
+
+def _strip_meta(value):
+    """Remove the meta/question frames from ``value``, keeping the rest."""
+    value = _META_RE.sub(" ", value or "")
+    value = re.sub(r"\s+", " ", value)
+    value = re.sub(r"\s+([,.!?;:])", r"\1", value)
+    return value.strip(" \t")
+
+
+def _is_meta_clause(clause):
+    return bool(_META_RE.search(clause or ""))
+
+
+def _meta_credits(clause, key_tokens=()):
+    """True when a meta clause also explains two concrete technical facts.
+
+    ``key_tokens`` are the answer-key tokens themselves: echoing them back
+    earns nothing.  The count uses the same technical-token notion as the rest
+    of the grader, minus the frame vocabulary.
+    """
+    tokens = []
+    for raw in _TECH_TOKEN.findall(_strip_meta(clause).casefold()):
+        if len(raw) < 2 or raw in _STOPWORDS or raw in _META_WORDS:
+            continue
+        if raw in key_tokens or raw in tokens:
+            continue
+        tokens.append(raw)
+    return len(tokens) >= _META_MIN_TOKENS
+
+
+def _match_quote(answer, token, answer_key=()):
     """The verbatim sentence of ``answer`` that carries ``token``, or ``""``.
 
     The quote is capped at ``grader_quote_max_words``; the cap keeps a verbatim
     whitespace-normalized prefix, so an answer that never ends in a full stop
     still yields a short, checkable span instead of the whole answer.
+
+    A key occurrence inside a meta/question clause is credited only when that
+    same clause also carries at least two concrete technical tokens that are
+    neither answer-key tokens nor frame words, so echoing the question cannot
+    clear the span gate on its own.
     """
     pattern = _token_pattern(token)
+    key_tokens = frozenset(_key_tokens(answer_key))
     normalized = normalize_ws(answer or "")
     if not normalized:
         return ""
@@ -162,11 +239,369 @@ def _match_quote(answer, token):
         if not sentence:
             continue
         if pattern.search(sentence) and sentence in normalized:
+            if _is_meta_clause(sentence) and not _meta_credits(
+                sentence, key_tokens
+            ):
+                continue
             words = sentence.split(" ")
             if len(words) > _QUOTE_WORDS:
                 return " ".join(words[:_QUOTE_WORDS])
             return sentence
     return ""
+
+
+# ---------------------------------------------------------------------------
+# Milestone 7 R2: de-stylised atomic propositions
+#
+# The grader must score the technical content of an answer, not the polish of
+# its English.  ``destylize`` lowers one answer into atomic propositions, strips
+# filler/hedge/persuasion words from the *canonical* text only, and keeps a
+# verbatim quote for every proposition so the evidence gate still applies.
+# ---------------------------------------------------------------------------
+
+_FILLER_PHRASES = (
+    "as you can see",
+    "to be honest",
+    "in my opinion",
+    "believe me",
+    "i think",
+    "i guess",
+    "i mean",
+    "you know",
+    "of course",
+    "kind of",
+    "sort of",
+    "basically",
+    "actually",
+    "honestly",
+    "literally",
+    "really",
+    "very",
+    "super",
+    "just",
+    "obviously",
+    "clearly",
+    "overall",
+    "essentially",
+    "simply",
+    "um",
+    "uh",
+    "erm",
+    "like",
+)
+
+_FILLER_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:%s)(?![A-Za-z0-9_])"
+    % "|".join(
+        r"\s+".join(re.escape(word) for word in phrase.split(" "))
+        for phrase in _FILLER_PHRASES
+    ),
+    re.IGNORECASE,
+)
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+_SEMICOLON = re.compile(r"\s*;\s*")
+_COMMA = re.compile(r"\s*,\s*")
+_CONJUNCTION = re.compile(r"\s+(?:and|but|so)\s+", re.IGNORECASE)
+
+_TECH_TOKEN = re.compile(r"[A-Za-z0-9_+#]+")
+
+# Words that carry no technical content.  They never count toward the "three
+# technical tokens" clause-split threshold or a commitment token overlap.
+_STOPWORDS = frozenset(
+    (
+        "a", "an", "and", "or", "but", "so", "if", "then", "than", "that", "this",
+        "these", "those", "there", "here", "when", "where", "while", "as", "at",
+        "by", "for", "from", "in", "into", "of", "on", "out", "over", "to", "up",
+        "with", "about", "the", "is", "are", "was", "were", "be", "been", "being",
+        "am", "it", "its", "i", "me", "my", "we", "us", "our", "you", "your", "he",
+        "him", "his", "she", "her", "they", "them", "their", "do", "does", "did",
+        "done", "have", "has", "had", "not", "no", "yes", "can", "could", "will",
+        "would", "shall", "should", "may", "might", "must", "some", "any", "all",
+        "more", "most", "much", "many", "one", "two", "also", "only", "because",
+        "instead", "still", "again", "each", "every", "other", "same", "such",
+    )
+)
+
+_EVOLUTION_WORDS = frozenset(
+    (
+        "add", "added", "adds", "adding", "change", "changed", "changes",
+        "changing", "refactor", "refactored", "refactors", "refactoring", "fix",
+        "fixed", "fixes", "fixing", "rename", "renamed", "renames", "renaming",
+        "move", "moved", "moves", "moving", "introduce", "introduced",
+        "introduces", "introducing", "replace", "replaced", "replaces",
+        "replacing", "remove", "removed", "removes", "removing",
+    )
+)
+_DEBUGGING_WORDS = frozenset(
+    (
+        "bug", "bugs", "crash", "crashed", "crashes", "crashing", "fail",
+        "failed", "fails", "failing", "failure", "failures", "error", "errors",
+        "deadlock", "deadlocks", "race", "races", "leak", "leaks", "leaking",
+        "timeout", "timeouts",
+    )
+)
+_DESIGN_WORDS = frozenset(
+    ("so", "because", "instead", "trade-off", "tradeoff", "chose", "choose", "chosen", "avoid")
+)
+
+_QUOTE_MAX_WORDS = _QUOTE_WORDS
+_COMMIT_SHA = re.compile(r"[0-9a-f]{7,40}")
+_COMMIT_OVERLAP_MIN = constant_value("commit_cross_check_min_overlap", 1)
+
+_PATCH_CACHE = {}
+_PATCH_CACHE_CAP = constant_value("patch_cache_capacity", 32)
+
+
+@dataclass(frozen=True)
+class Proposition(object):
+    """One de-stylised atomic claim from a candidate answer."""
+
+    canonical: str
+    answer_quote: str
+    kind: str
+    tokens: tuple
+
+
+def _strip_fillers(text):
+    """Remove filler/hedge/persuasion words, leaving the technical text."""
+    text = _FILLER_RE.sub(" ", text or "")
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"\s+([,.!?;:])", r"\1", text)
+    # Removing a comma-flanked filler ("The parser, you know, keeps a cache")
+    # leaves an empty ``", ,"`` slot.  Drop the slot entirely and collapse any
+    # run of identical sentence punctuation, so the canonical text matches the
+    # answer written without the filler.
+    text = re.sub(r"[,;:]\s*[,;:]", "", text)
+    text = re.sub(r"([.!?])(?:\s*\1)+", r"\1", text)
+    return text.strip(" \t")
+
+
+def _canonical(text):
+    """Canonical technical text: fillers removed, case and space normalised."""
+    return _strip_fillers(_one_line(text)).casefold().strip(" .,;:!?")
+
+
+def _technical_tokens(text):
+    """Canonical technical tokens: lower-case, stopwords and fillers removed."""
+    tokens = []
+    for raw in _TECH_TOKEN.findall(_canonical(text).casefold()):
+        if len(raw) < 2 or raw in _STOPWORDS or raw in tokens:
+            continue
+        tokens.append(raw)
+    return tokens
+
+
+def _technical_count(text):
+    return len(_technical_tokens(text))
+
+
+def technical_words(answer):
+    """Raw words minus the filler and meta-frame sets.
+
+    Neither nervous padding nor a restatement of the question can raise a
+    level.
+    """
+    canonical = _strip_meta(_canonical(answer))
+    return [word for word in canonical.split(" ") if word]
+
+
+def _split_at(text, separator, minimum=_CLAUSE_SPLIT_MIN_TOKENS):
+    """Split ``text`` at ``separator`` only where both sides stay substantial."""
+    matches = []
+    start = 0
+    for match in separator.finditer(text):
+        left = text[start:match.start()]
+        right = text[match.end():]
+        if _technical_count(left) >= minimum and _technical_count(right) >= minimum:
+            matches.append((match.start(), match.end()))
+    if not matches:
+        return [text]
+    pieces = []
+    start = 0
+    for begin, end in matches:
+        pieces.append(text[start:begin])
+        start = end
+    pieces.append(text[start:])
+    return [piece.strip() for piece in pieces if piece.strip()]
+
+
+def _clauses(answer):
+    """Sentence and clause spans of the raw answer, whitespace-normalised."""
+    normalized = _one_line(answer)
+    if not normalized:
+        return []
+    pieces = []
+    for sentence in _SENTENCE_SPLIT.split(normalized):
+        for part in _split_at(sentence, _SEMICOLON):
+            for chunk in _split_at(part, _COMMA):
+                pieces.extend(_split_at(chunk, _CONJUNCTION))
+    return [piece for piece in pieces if piece.strip()]
+
+
+def _all_words(text):
+    """Every lower-case word of the canonical text, function words included."""
+    return [
+        word
+        for word in _TECH_TOKEN.findall((text or "").casefold())
+        if len(word) >= 2
+    ]
+
+
+def _proposition_kind(canonical):
+    """Classify one de-stylised clause by the verbs it carries."""
+    ordered = _all_words(canonical)
+    words = set(ordered)
+    if words & _EVOLUTION_WORDS:
+        return "evolution"
+    if words & _DEBUGGING_WORDS:
+        return "debugging"
+    design = words & _DESIGN_WORDS
+    if ordered and ordered[0] == "so":
+        # A clause-initial "so" is a discourse marker ("so um i wrote the
+        # parser"), not a design reason; counting it would make the same
+        # technical content look design-flavoured only in the nervous
+        # rendering.
+        design = design - set(("so",))
+    if design or "trade-off" in canonical:
+        return "design"
+    return "claim"
+
+
+def destylize(answer):
+    """Lower one answer into atomic, de-stylised technical propositions."""
+    propositions = []
+    for clause in _clauses(answer):
+        canonical = _canonical(clause)
+        tokens = _technical_tokens(clause)
+        if not canonical or not tokens:
+            continue
+        words = _one_line(clause).split(" ")
+        if len(words) > _QUOTE_MAX_WORDS:
+            clause = " ".join(words[:_QUOTE_MAX_WORDS])
+        propositions.append(
+            Proposition(
+                canonical=canonical,
+                answer_quote=clause,
+                kind=_proposition_kind(canonical),
+                tokens=tuple(tokens),
+            )
+        )
+    return propositions
+
+
+def gate_propositions(answer, propositions):
+    """Drop any proposition whose quote is not a verbatim substring."""
+    normalized = _one_line(answer)
+    gated = []
+    for proposition in propositions or ():
+        quote = _one_line(getattr(proposition, "answer_quote", ""))
+        if not quote or quote not in normalized:
+            continue
+        if not _one_line(getattr(proposition, "canonical", "")):
+            continue
+        gated.append(proposition)
+    return gated
+
+
+def _repo_path(store, repo):
+    repos = getattr(store, "repos", None)
+    if isinstance(repos, dict) and isinstance(repo, str):
+        return repos.get(repo) or ""
+    return ""
+
+
+def _anchor_sha(anchor):
+    if not isinstance(anchor, dict):
+        return ""
+    sha = anchor.get("commit")
+    if isinstance(sha, str) and _COMMIT_SHA.fullmatch(sha) is not None:
+        return sha
+    return ""
+
+
+def _patch_text(store, repo, sha):
+    """One cached commit patch per ``(repo, sha)``; never raises."""
+    path = _repo_path(store, repo)
+    if not path or not sha:
+        return ""
+    key = (path, sha)
+    if key in _PATCH_CACHE:
+        return _PATCH_CACHE[key]
+    text = ""
+    try:
+        from ..analysis.gitrepo import GitRepo
+
+        text = GitRepo(path).patch(sha)
+    except Exception:
+        text = ""
+    if len(_PATCH_CACHE) >= _PATCH_CACHE_CAP:
+        _PATCH_CACHE.clear()
+    _PATCH_CACHE[key] = text
+    return text
+
+
+def _changed_tokens(patch):
+    """Technical tokens introduced or removed by one unified diff."""
+    tokens = set()
+    for line in (patch or "").splitlines():
+        if not line or line[0] not in "+-":
+            continue
+        if line.startswith("+++") or line.startswith("---"):
+            continue
+        for token in _TECH_TOKEN.findall(line.casefold()):
+            if len(token) >= 2 and token not in _STOPWORDS:
+                tokens.add(token)
+    return tokens
+
+
+def _commit_supported(proposition, changed):
+    overlap = [token for token in proposition.tokens if token in changed]
+    return len(overlap) >= int(_COMMIT_OVERLAP_MIN)
+
+
+def _cross_check_commit(propositions, turn, store, repo):
+    """Attach ``commit_supported`` to every proposition (null if unreachable)."""
+    sha = _anchor_sha(getattr(turn, "anchor", None))
+    changed = set()
+    reachable = False
+    if sha and store is not None and repo:
+        try:
+            evidence = store.commit(repo, sha)
+            full = getattr(evidence, "commit", "") or sha
+            patch = _patch_text(store, repo, full)
+        except Exception:
+            patch = ""
+        if patch:
+            changed = _changed_tokens(patch)
+            reachable = True
+    result = []
+    for proposition in propositions:
+        data = _proposition_json(proposition)
+        if not reachable:
+            data["commit_supported"] = None
+        elif proposition.kind in ("evolution", "debugging"):
+            data["commit_supported"] = _commit_supported(proposition, changed)
+        else:
+            data["commit_supported"] = None
+        # ``verified`` is the only judgement this cross-check is allowed to
+        # make: a debugging/evolution claim the anchored commit diff does not
+        # support is not evidence, so it is dropped instead of changing the
+        # consistency label (that would invent a contradiction).
+        data["verified"] = data["commit_supported"] is not False
+        result.append(data)
+    return result
+
+
+def _proposition_json(proposition):
+    return {
+        "canonical": proposition.canonical,
+        "answer_quote": proposition.answer_quote,
+        "kind": proposition.kind,
+        "tokens": list(proposition.tokens),
+        "commit_supported": None,
+        "verified": True,
+    }
 
 
 def matched_key_points(answer, answer_key):
@@ -180,7 +615,7 @@ def matched_key_points(answer, answer_key):
         return []
     points = []
     for token in _key_tokens(answer_key):
-        quote = _match_quote(answer, token)
+        quote = _match_quote(answer, token, answer_key)
         if not quote:
             continue
         entry = {"key": token, "answer_quote": quote}
@@ -272,16 +707,26 @@ def _quotes(answer, answer_key):
     return picked[:_MAX_QUOTES]
 
 
-def template_grade(turn, answer, flags=()):
-    """Return the deterministic template grade for one answer."""
+def template_grade(turn, answer, flags=(), store=None, repo=None):
+    """Return the deterministic template grade for one answer.
+
+    ``store`` and ``repo`` are optional.  When both are available, an
+    evolution/debugging proposition is cross-checked against the turn anchor's
+    commit patch with one cached patch read per turn; an unsupported one is
+    dropped from the returned propositions.  A missing store or repo simply
+    leaves that check ``null`` and every proposition verified.
+    """
     answer = answer or ""
     words = _words(answer)
+    technical = technical_words(answer)
     points = matched_key_points(answer, getattr(turn, "answer_key", ()))
     matched = len(points)
     placeholder = bool(answer.strip()) and is_placeholder_answer(answer)
     disclosure = _self_disclosure(answer)
     target = _as_int(getattr(turn, "target_level", 2), 2)
-    level = _level_for(matched, len(words), target)
+    # The level map counts de-stylised words, so nervous padding cannot raise
+    # a level while the existing thresholds keep their meaning.
+    level = _level_for(matched, len(technical), target)
     consistency = "unsupported" if matched == 0 else "consistent"
     if disclosure == "not_author":
         # Only the unambiguous whole-project denial is a contradiction.
@@ -289,6 +734,25 @@ def template_grade(turn, answer, flags=()):
     if not answer.strip():
         level = 0
         consistency = "unsupported"
+    propositions = []
+    if answer.strip() and not placeholder:
+        # The proposition pass is additive: any failure here degrades to the
+        # plain template grade instead of escaping.  A placeholder carries no
+        # substantive claim, so it yields no propositions.
+        try:
+            propositions = gate_propositions(answer, destylize(answer))
+            propositions = _cross_check_commit(propositions, turn, store, repo)
+            # Drop an evolution/debugging claim the anchored commit diff does
+            # not support: it must never be credited, stored or remembered as
+            # a commitment.  The consistency label is untouched, so the
+            # cross-check cannot invent a contradiction.
+            propositions = [
+                proposition
+                for proposition in propositions
+                if proposition.get("verified") is not False
+            ]
+        except Exception:
+            propositions = []
     rationale = (
         "Matched %d of %d code key points."
         % (matched, len(_key_tokens(getattr(turn, "answer_key", ()))))
@@ -300,8 +764,10 @@ def template_grade(turn, answer, flags=()):
     elif matched == 0:
         rationale = "No code key point matched the answer."
     grade = {
+        "turn": getattr(turn, "turn", 0),
         "project": getattr(turn, "project", ""),
         "area": getattr(turn, "area", "understanding"),
+        "quirk": bool(getattr(turn, "quirk", False)),
         "target_level": target,
         "level_shown": level,
         "consistency": consistency,
@@ -314,6 +780,7 @@ def template_grade(turn, answer, flags=()):
         "anchor": getattr(turn, "anchor", None),
         "requirement_ids": tuple(getattr(turn, "requirement_ids", ()) or ()),
         "counts_for_authorship": bool(words and len(words) >= _MIN_ANSWER_WORDS),
+        "propositions": propositions,
         "flags": tuple(flags),
     }
     grade["outcome"] = belief_module.outcome(grade)
@@ -435,16 +902,20 @@ def _merge(model, template, dossier, key_count, answer=None, answer_key=()):
     return result
 
 
-def grade(turn, dossier, llm=None, deadline=None):
-    """Grade one turn and return the record fields the engine stores."""
+def grade(turn, dossier, llm=None, deadline=None, store=None, repo=None):
+    """Grade one turn and return the record fields the engine stores.
+
+    ``store``/``repo`` are optional and only feed the R2 commit cross-check.
+    Any failure inside that check degrades to the plain template grade.
+    """
     raw = getattr(turn, "answer", "") or ""
     sanitized = sanitize(raw, "answer")
     flags = tuple(flag.to_json() for flag in sanitized.flags)
     clean = sanitized.llm_text() if hasattr(sanitized, "llm_text") else sanitized.clean
     if not raw.strip():
-        result = template_grade(turn, "", flags)
+        result = template_grade(turn, "", flags, store=store, repo=repo)
         return result
-    template = template_grade(turn, raw, flags)
+    template = template_grade(turn, raw, flags, store=store, repo=repo)
     if llm is None:
         return template
     try:
