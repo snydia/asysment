@@ -182,6 +182,9 @@ class ImportFact(object):
 
 @dataclass(frozen=True)
 class TestCase(object):
+    # Not a pytest test class: pytest must not try to collect this data record.
+    __test__ = False
+
     name: str
     path: str
     line: int
