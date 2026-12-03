@@ -1,0 +1,29 @@
+# Keep the build context small.  The runtime image copies only copilot.py,
+# interviewer/, harness/, ranking/, schemas/, requirements.txt and models.lock.
+.git
+.gitignore
+.github
+**/__pycache__
+**/*.pyc
+**/*.pyo
+.pytest_cache
+.venv
+venv
+
+# Not part of the runtime image.
+candidates
+tests
+examples
+doc
+docs
+bonus
+runs
+notebook
+*.ipynb
+latency_report.json
+latency_report.md
+
+# Models are downloaded and verified during the build, never sent in the
+# context.
+*.gguf
+*.gguf.part

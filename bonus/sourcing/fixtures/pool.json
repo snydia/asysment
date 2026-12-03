@@ -1,0 +1,167 @@
+{
+  "users": [
+    {
+      "login": "orion-python",
+      "name": "Orion",
+      "html_url": "https://github.com/orion-python",
+      "followers": 42,
+      "bio": "Backend engineer. Python, Django, Docker, AWS.",
+      "skills": ["python", "django", "docker", "aws", "testing"],
+      "repos": [
+        {
+          "name": "atlas-api",
+          "language": "Python",
+          "topics": ["api", "rest", "django"],
+          "dependencies": ["django", "pytest", "psycopg2"],
+          "files": [
+            "Dockerfile",
+            "pyproject.toml",
+            "requirements.txt",
+            "tests/test_api.py"
+          ],
+          "readme": "Production Django API with a pytest suite, SQL storage and Docker deployment on AWS.",
+          "description": "Django service",
+          "pushed_at": "2026-09-14T10:00:00Z",
+          "stars": 31
+        },
+        {
+          "name": "forge-etl",
+          "language": "Python",
+          "topics": ["etl", "airflow"],
+          "dependencies": ["pandas", "sqlalchemy", "airflow"],
+          "files": ["requirements.txt", "tests/test_etl.py"],
+          "readme": "Airflow ETL jobs loading a SQL warehouse.",
+          "description": "ETL jobs",
+          "pushed_at": "2026-10-02T08:30:00Z",
+          "stars": 8
+        }
+      ]
+    },
+    {
+      "login": "violet-web",
+      "name": "Violet",
+      "html_url": "https://github.com/violet-web",
+      "followers": 19,
+      "bio": "Frontend engineer. React and TypeScript.",
+      "skills": ["javascript", "typescript", "react", "testing"],
+      "repos": [
+        {
+          "name": "spa-admin",
+          "language": "TypeScript",
+          "topics": ["react", "dashboard"],
+          "dependencies": ["react", "jest", "typescript"],
+          "files": ["package.json", "src/App.test.tsx", "tsconfig.json"],
+          "readme": "React admin dashboard with a jest test suite.",
+          "description": "React admin UI",
+          "pushed_at": "2026-11-01T12:00:00Z",
+          "stars": 12
+        },
+        {
+          "name": "notes-ui",
+          "language": "JavaScript",
+          "topics": ["react"],
+          "dependencies": ["react"],
+          "files": ["package.json"],
+          "readme": "Small React notes app.",
+          "description": "Notes UI",
+          "pushed_at": "2025-01-05T12:00:00Z",
+          "stars": 2
+        }
+      ]
+    },
+    {
+      "login": "kai-systems",
+      "name": "Kai",
+      "html_url": "https://github.com/kai-systems",
+      "followers": 27,
+      "bio": "Platform engineer. Java, Spring, Docker, Kubernetes.",
+      "skills": ["java", "spring", "docker", "kubernetes"],
+      "repos": [
+        {
+          "name": "ledger-core",
+          "language": "Java",
+          "topics": ["spring", "ledger"],
+          "dependencies": ["spring-boot", "junit"],
+          "files": [
+            "Dockerfile",
+            "pom.xml",
+            "src/main/java/Ledger.java",
+            "src/test/java/LedgerTest.java"
+          ],
+          "readme": "Spring Boot ledger service packaged in Docker.",
+          "description": "Ledger service",
+          "pushed_at": "2026-08-11T09:15:00Z",
+          "stars": 5
+        }
+      ]
+    },
+    {
+      "login": "mira-data",
+      "name": "Mira",
+      "html_url": "https://github.com/mira-data",
+      "followers": 11,
+      "bio": "Data engineer. Python and SQL.",
+      "skills": ["python", "sql"],
+      "repos": [
+        {
+          "name": "warehouse",
+          "language": "Python",
+          "topics": ["sql", "warehouse"],
+          "dependencies": ["pandas", "sqlalchemy"],
+          "files": ["requirements.txt"],
+          "readme": "Python helpers for a SQL warehouse.",
+          "description": "Warehouse helpers",
+          "pushed_at": "2026-07-20T16:45:00Z",
+          "stars": 3
+        }
+      ]
+    },
+    {
+      "login": "sam-mobile",
+      "name": "Sam",
+      "html_url": "https://github.com/sam-mobile",
+      "followers": 6,
+      "bio": "Mobile developer. Kotlin and Swift.",
+      "skills": ["kotlin", "swift"],
+      "repos": [
+        {
+          "name": "pocket",
+          "language": "Kotlin",
+          "topics": ["android"],
+          "dependencies": [],
+          "files": ["build.gradle.kts", "settings.gradle.kts"],
+          "readme": "Small Android client.",
+          "description": "Android client",
+          "pushed_at": "2026-06-01T11:00:00Z",
+          "stars": 1
+        }
+      ]
+    },
+    {
+      "login": "ines-platform",
+      "name": "Ines",
+      "html_url": "https://github.com/ines-platform",
+      "followers": 34,
+      "bio": "Infrastructure engineer. Go, Kubernetes, Docker, CI.",
+      "skills": ["go", "kubernetes", "docker", "ci"],
+      "repos": [
+        {
+          "name": "mesh-ops",
+          "language": "Go",
+          "topics": ["kubernetes", "operator"],
+          "dependencies": [],
+          "files": [
+            ".github/workflows/ci.yml",
+            "Dockerfile",
+            "go.mod",
+            "mesh_ops_test.go"
+          ],
+          "readme": "Kubernetes operator written in Go with Docker images and CI.",
+          "description": "Kubernetes operator",
+          "pushed_at": "2026-10-30T07:20:00Z",
+          "stars": 44
+        }
+      ]
+    }
+  ]
+}
