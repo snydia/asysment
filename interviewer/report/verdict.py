@@ -6,6 +6,9 @@ turn's code/commit anchor plus a verbatim answer quote.  A negative verdict
 always needs a forensic negative *and* a conversation contradiction.
 """
 
+import re
+
+from ..analysis.centrality import is_demoted
 from ..heuristics import constant_value
 from ._evidence import (
     as_int,
@@ -21,6 +24,24 @@ AUTHOR = "Author"
 NOT_AUTHOR = "Not Author"
 INCONCLUSIVE = "Inconclusive"
 
+_SOURCE_SUFFIXES = (
+    ".py",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".java",
+    ".c",
+    ".h",
+    ".cc",
+    ".cpp",
+    ".hpp",
+    ".go",
+    ".rs",
+)
+
 
 def _decision(verdict, evidence, deciding_turn, reason):
     return {
@@ -29,6 +50,85 @@ def _decision(verdict, evidence, deciding_turn, reason):
         "deciding_turn": deciding_turn,
         "reason": reason,
     }
+
+
+def _resolvable(items, store):
+    """Only the evidence objects that actually resolve through ``store``."""
+    if store is None:
+        return []
+    kept = []
+    for item in items or ():
+        try:
+            store.resolve(item)
+        except Exception:
+            continue
+        kept.append(item)
+    return kept
+
+
+def _first_words(text, limit=12):
+    normalized = re.sub(r"[ \t\r\n]+", " ", text or "").strip(" ")
+    if not normalized:
+        return ""
+    return " ".join(normalized.split(" ")[:limit])
+
+
+def _empty_project_evidence(project, store):
+    """A resolvable repo or resume anchor for a project with no usable turns.
+
+    A zero-turn interview still needs evidence that explains the
+    ``Inconclusive`` verdict: the top-ranked source file on line 1 or the
+    project's resume section.  Only objects that resolve through the store are
+    returned, so the verifier never has to drop one.
+    """
+    if store is None:
+        return []
+    facts = getattr(project, "facts_map", None) or {}
+    lines = facts.get("file_lines") or {}
+    ordered = [path for path in (facts.get("ranked_files") or ()) if isinstance(path, str)]
+    if not ordered:
+        ordered = sorted(path for path in lines if isinstance(path, str))
+    repo = getattr(project, "repo", None)
+    if repo is not None:
+        for path in ordered:
+            if is_demoted(path) or not path.lower().endswith(_SOURCE_SUFFIXES):
+                continue
+            if int(lines.get(path) or 0) < 1:
+                continue
+            item = {
+                "type": "code",
+                "repo": repo,
+                "path": path,
+                "start_line": 1,
+                "end_line": 1,
+            }
+            kept = _resolvable([item], store)
+            if kept:
+                return kept
+    quote = _first_words(getattr(project, "section_text", "") or "")
+    if quote:
+        item = {"type": "resume", "quote": quote}
+        kept = _resolvable([item], store)
+        if kept:
+            return kept
+    return []
+
+
+def _inconclusive_evidence(project, turns, store):
+    """Resolvable evidence that explains an Inconclusive project verdict."""
+    name = getattr(project, "name", "")
+    for turn in turns or ():
+        if turn_project(turn) != name:
+            continue
+        answer = getattr(turn, "answer", "")
+        if not isinstance(answer, str) or not answer.strip():
+            continue
+        evidence, _anchor, _answer = turn_evidence(store, turn)
+        kept = _resolvable(evidence, store)
+        if kept:
+            return kept
+    return _empty_project_evidence(project, store)
+
 
 
 def _has_open_contradiction(project, graded):
@@ -57,14 +157,20 @@ def project_verdict(project, belief, turns, store=None):
     """Return the DESIGN 6.1 decision dict for one project.
 
     The decision carries ``verdict``, the ``evidence`` that backs it and the
-    turn number that decided it.  ``Inconclusive`` carries no evidence.
+    turn number that decided it.  ``Inconclusive`` still carries the resolvable
+    evidence that explains why no authorship claim was made.
     """
     name = getattr(project, "name", "")
     repo = getattr(project, "repo", None)
 
     # Step 1: no repository means no repository evidence can pair a verdict.
     if repo is None:
-        return _decision(INCONCLUSIVE, [], None, "the project has no repository")
+        return _decision(
+            INCONCLUSIVE,
+            _empty_project_evidence(project, store),
+            None,
+            "the project has no repository",
+        )
 
     project_turns = [
         turn for turn in (turns or ()) if turn_project(turn) == name
@@ -74,7 +180,10 @@ def project_verdict(project, belief, turns, store=None):
     # Step 2: no graded answer about the project.
     if not graded:
         return _decision(
-            INCONCLUSIVE, [], None, "no graded answer was recorded for the project"
+            INCONCLUSIVE,
+            _inconclusive_evidence(project, project_turns, store),
+            None,
+            "no graded answer was recorded for the project",
         )
 
     # Step 3: an explicit whole-project denial with a verbatim answer quote.
@@ -141,7 +250,10 @@ def project_verdict(project, belief, turns, store=None):
 
     # Step 6: anything else.
     return _decision(
-        INCONCLUSIVE, [], None, "the evidence is thin or ambiguous for the project"
+        INCONCLUSIVE,
+        _inconclusive_evidence(project, project_turns, store),
+        None,
+        "the evidence is thin or ambiguous for the project",
     )
 
 

@@ -228,3 +228,40 @@ def complete_sentences(text, fallback=12):
     if fallback and len(words) > fallback:
         words = words[:fallback]
     return normalize_ws(" ".join(words).rstrip(" ,;:") + ".")
+
+
+def clamp_sentences(text, max_words, fallback=""):
+    """Return complete sentences of ``text`` that fit inside ``max_words``.
+
+    A short, already complete text is returned verbatim.  Otherwise only whole
+    sentences are accumulated while they still fit the cap, so a rationale is
+    never cut mid-phrase and then closed with a fabricated full stop.  When no
+    complete sentence fits, the deterministic ``fallback`` sentence is returned
+    instead (``""`` when no fallback was supplied).
+    """
+    value = normalize_ws(text)
+    if not value:
+        return normalize_ws(fallback)
+    try:
+        cap = int(max_words)
+    except (TypeError, ValueError):
+        cap = 0
+    if cap <= 0:
+        return normalize_ws(fallback)
+    words = value.split(" ")
+    if len(words) <= cap and value[-1] in _TERMINAL:
+        return value
+    picked = []
+    count = 0
+    for match in _SENTENCE.finditer(value):
+        sentence = normalize_ws(match.group(0))
+        if not sentence:
+            continue
+        size = len(sentence.split(" "))
+        if count + size > cap:
+            break
+        picked.append(sentence)
+        count += size
+    if picked:
+        return normalize_ws(" ".join(picked))
+    return normalize_ws(fallback)

@@ -612,6 +612,12 @@ CONSTANTS = (
         25,
         "DESIGN section 6.3: at most this many core files are read for job fit",
     ),
+    _add(
+        "Commit ranking core-file weight",
+        "commit_ranked_weight",
+        2.0,
+        "Milestone 6b: a changed file the core-file ranking already prefers counts double",
+    ),
 )
 
 ALL = tuple(sorted(REGISTRY + CONSTANTS, key=lambda heuristic: heuristic.key))

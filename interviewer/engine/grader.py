@@ -10,7 +10,7 @@ import re
 from ..heuristics import constant_value
 from ..ingest.sanitize import sanitize
 from ..util.text import (
-    complete_sentences,
+    clamp_sentences,
     is_boilerplate,
     is_placeholder_answer,
     normalize_ws,
@@ -100,6 +100,48 @@ def _token_pattern(token):
         r"(?<![A-Za-z0-9_])" + r"\s+".join(pieces) + r"(?![A-Za-z0-9_])",
         re.IGNORECASE,
     )
+
+
+# A model rationale that claims credit it did not earn contradicts the span
+# gate's count.  These phrases are the wording such a rationale uses.
+_MATCH_CLAIM = re.compile(
+    r"\b(?:key\s+points?|matched|matches?|mention(?:s|ed)?|covers?|covered"
+    r"|all\s+(?:the\s+)?key\s+points?)\b",
+    re.IGNORECASE,
+)
+
+
+def _credited_keys(template):
+    """Answer-key tokens the deterministic span gate actually credited."""
+    result = []
+    for point in template.get("matched_key_points") or ():
+        if not isinstance(point, dict):
+            continue
+        key = str(point.get("key") or "").casefold()
+        if key and key not in result:
+            result.append(key)
+    return result
+
+
+def _rationale_contradicts(rationale, matched, credited, answer_key):
+    """True when the model rationale claims matches the span gate did not make.
+
+    A zero-count rationale that still talks about matching key points, or a
+    rationale that names an answer-key token the gate rejected, would make the
+    feedback contradict ``matched_keys``/``level_shown``.
+    """
+    text = _one_line(rationale)
+    if not text:
+        return False
+    if matched == 0 and _MATCH_CLAIM.search(text):
+        return True
+    credited_set = {str(key).casefold() for key in credited or ()}
+    for token in _key_tokens(answer_key):
+        if token in credited_set:
+            continue
+        if _token_pattern(token).search(text):
+            return True
+    return False
 
 
 def _match_quote(answer, token):
@@ -267,7 +309,7 @@ def template_grade(turn, answer, flags=()):
         "matched_keys": matched,
         "matched_key_points": points,
         "quotes": _quotes(answer, getattr(turn, "answer_key", ())),
-        "rationale": complete_sentences(" ".join(_words(rationale)[:_RATIONALE_WORDS])),
+        "rationale": clamp_sentences(rationale, _RATIONALE_WORDS, fallback=rationale),
         "answer_words": len(words),
         "anchor": getattr(turn, "anchor", None),
         "requirement_ids": tuple(getattr(turn, "requirement_ids", ()) or ()),
@@ -311,7 +353,7 @@ def _verbatim_quote(quote, answer):
     return normalized_quote in _one_line(answer)
 
 
-def _merge(model, template, dossier, key_count, answer=None):
+def _merge(model, template, dossier, key_count, answer=None, answer_key=()):
     """Validate the model labels field by field; invalid fields fall back."""
     if not isinstance(model, dict):
         return template
@@ -376,10 +418,19 @@ def _merge(model, template, dossier, key_count, answer=None):
         if cleaned:
             result["quotes"] = cleaned
     rationale = model.get("rationale")
+    template_rationale = template.get("rationale") or ""
     if isinstance(rationale, str) and rationale.strip():
-        result["rationale"] = complete_sentences(
-            " ".join(_words(rationale)[:_RATIONALE_WORDS])
-        )
+        credited = _credited_keys(template)
+        if _rationale_contradicts(
+            rationale, result["matched_keys"], credited, answer_key
+        ):
+            # The span gate is the source of truth: a rationale that claims
+            # unmatched key points would contradict ``matched_keys``.
+            result["rationale"] = template_rationale
+        else:
+            result["rationale"] = clamp_sentences(
+                rationale, _RATIONALE_WORDS, fallback=template_rationale
+            )
     result["outcome"] = belief_module.outcome(result)
     return result
 
@@ -406,6 +457,7 @@ def grade(turn, dossier, llm=None, deadline=None):
         dossier,
         len(_key_tokens(getattr(turn, "answer_key", ()))),
         raw,
+        answer_key=getattr(turn, "answer_key", ()) or (),
     )
     # Quotes must be verbatim substrings of the raw answer (normalized).
     quotes = []

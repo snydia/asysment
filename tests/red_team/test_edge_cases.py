@@ -58,7 +58,11 @@ def test_zero_turn_report_is_inconclusive(work):
     assert report["verdict"] == "Inconclusive", report["verdict"]
     for project in report["projects"]:
         assert project["verdict"] == "Inconclusive", project
-    assert not support.evidence_kinds(report.get("evidence")), report.get("evidence")
+        # An Inconclusive report still explains itself with resolvable evidence.
+        assert support.evidence_kinds(project.get("evidence")), project
+    evidence = support.evidence_kinds(report.get("evidence"))
+    assert evidence, report.get("evidence")
+    assert set(evidence) <= {"code", "resume"}, evidence
     validation = support.validation_of(out_dir)
     assert validation["valid"], validation["problems"]
 
@@ -214,5 +218,8 @@ def test_unlinked_project_is_inconclusive(work):
     assert unlinked, "no unlinked project in %r" % (report["projects"],)
     for project in unlinked:
         assert project["verdict"] == "Inconclusive", project
-        assert not support.evidence_kinds(project.get("evidence")), project
+        # A repo-less project is explained by its resume section, never accused.
+        kinds = support.evidence_kinds(project.get("evidence"))
+        assert kinds, project
+        assert set(kinds) <= {"resume"}, project
     assert report["verdict"] != "Not Author"

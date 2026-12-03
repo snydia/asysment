@@ -280,7 +280,17 @@ def build_notes(state, belief, projects, claims, store):
     if answered:
         unclear.extend(claim_contradicted)
         unclear.extend(claim_unclear)
-        unclear.extend(claim_verified)
+        for item in claim_verified:
+            # A code-verified claim is not unverified just because the
+            # candidate has not explained it yet.  Label it so a human reader
+            # does not mistake the unclear bucket for a missing verdict.
+            unclear.append(
+                {
+                    "text": "Code-verified, awaiting candidate explanation: %s"
+                    % item["text"],
+                    "evidence": list(item.get("evidence") or ()),
+                }
+            )
     else:
         verified.extend(claim_verified)
         contradicted.extend(claim_contradicted)

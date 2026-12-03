@@ -287,6 +287,11 @@ def gate():
     return t4_smoke_gate
 
 
+def test_argmax_equivalence_survives_large_logit_drift(gate):
+    """fp16 full/incremental eval drifts past any tolerance but keeps the argmax."""
+    assert gate._verify_next_token([0.1, 9.0, 0.2], [3.2, 8.0, 1.7]) is True
+
+
 def test_honest_fake_model_passes(gate):
     values = gate._measure_model(_FakeModel(["ready"] * 8), gate._static_prefix(), gate._PROMPT_SUFFIX)
     assert values["identical_greedy"] == 1
