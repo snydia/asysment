@@ -10,6 +10,8 @@ function of the committed file list, so two runs rank identically.
 import math
 import re
 
+from ..heuristics import constant_value
+
 _SOURCE_SUFFIXES = (
     ".py",
     ".js",
@@ -64,19 +66,19 @@ _LOGIC = re.compile(
     re.IGNORECASE,
 )
 
-_PY_FROM = re.compile(r"^\s*from\s+([A-Za-z_][\w.]*)\s+import\b")
+_PY_FROM = re.compile(r"^\s*from\s+(\.+[A-Za-z_][\w.]*|[A-Za-z_][\w.]*)\s+import\b")
 _PY_IMPORT = re.compile(r"^\s*import\s+([A-Za-z_][\w.,\s]*)")
 _QUOTED_MODULE = re.compile(r"""(?:from\s+|require\s*\(\s*)['"]([^'"]+)['"]""")
 _JAVA_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+)\s*;?")
 _CPP_INCLUDE = re.compile(r"#include\s*[<\"]([^>\"]+)[>\"]")
 
-_IMPORTER_WEIGHT = 2.0
-_TEST_IMPORTER_WEIGHT = 1.0
-_BRANCH_WEIGHT = 0.6
-_CHURN_WEIGHT = 0.8
-_LINE_WEIGHT = 0.05
-_DEMOTION = 6.0
-_READ_LIMIT = 80
+_IMPORTER_WEIGHT = constant_value("centrality_importer_weight", 2.0)
+_TEST_IMPORTER_WEIGHT = constant_value("centrality_test_importer_weight", 1.0)
+_BRANCH_WEIGHT = constant_value("centrality_branch_weight", 0.6)
+_CHURN_WEIGHT = constant_value("centrality_churn_weight", 0.8)
+_LINE_WEIGHT = constant_value("centrality_line_weight", 0.05)
+_DEMOTION = constant_value("centrality_demotion", 6.0)
+_READ_LIMIT = constant_value("centrality_read_limit", 80)
 
 
 def is_demoted(path):
@@ -128,13 +130,34 @@ def _variants(path):
     return values
 
 
-def _module_tokens(module):
+def _relative_module(module, source):
+    """Resolve a leading-dot import (``from .store import x``) to a dotted path.
+
+    Python's relative import is anchored on the importing file's package folder:
+    one dot is that folder, each further dot is one package up.
+    """
+    text = module or ""
+    if not text.startswith("."):
+        return text
+    dots = len(text) - len(text.lstrip("."))
+    rest = text[dots:]
+    folder = (source or "").rsplit("/", 1)[0] if "/" in (source or "") else ""
+    parts = [piece for piece in folder.split("/") if piece]
+    up = dots - 1
+    if up > 0:
+        parts = parts[: max(0, len(parts) - up)]
+    if rest:
+        parts.append(rest)
+    return ".".join(parts)
+
+
+def _module_tokens(module, source=""):
     """Import spellings carried by one :class:`ImportFact` module string."""
     text = module or ""
     tokens = []
     match = _PY_FROM.match(text)
     if match:
-        tokens.append(match.group(1))
+        tokens.append(_relative_module(match.group(1), source))
     match = _PY_IMPORT.match(text)
     if match:
         for piece in match.group(1).split(","):
@@ -168,7 +191,11 @@ def _normalise_token(token):
 def _import_edges(files, imports):
     """Return ``{target: (importers, test_importers)}`` for the committed files."""
     lookup = {}
-    for path in files:
+    # A bare stem (``store``) can name a core module and a demoted script; the
+    # core file must win, so register non-demoted paths first and keep the
+    # order deterministic instead of relying on set iteration.
+    ordered = sorted(files, key=lambda path: (is_demoted(path), path))
+    for path in ordered:
         for variant in _variants(path):
             if variant and variant not in lookup:
                 lookup[variant] = path
@@ -178,7 +205,7 @@ def _import_edges(files, imports):
         module = getattr(fact, "module", "")
         if not source or not module:
             continue
-        for token in _module_tokens(module):
+        for token in _module_tokens(module, source):
             key = _normalise_token(token)
             if not key:
                 continue
@@ -222,9 +249,11 @@ def analyse(files, file_lines=None, imports=(), test_files=(), churn=None, read=
     edges = _import_edges(paths, imports)
     texts = {}
     if read is not None:
-        for path in paths[: int(_READ_LIMIT)]:
-            if not _is_source(path):
-                continue
+        # Filter to source files first and read core files before demoted ones,
+        # so the read cap never hides the real core files of a large repository.
+        readable = [path for path in paths if _is_source(path) and not is_demoted(path)]
+        readable += [path for path in paths if _is_source(path) and is_demoted(path)]
+        for path in readable[: int(_READ_LIMIT)]:
             try:
                 text = read(path)
             except Exception:

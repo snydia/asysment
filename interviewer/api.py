@@ -31,7 +31,7 @@ from .engine import questions as engine_questions
 from .engine.policy import follow_up_for
 from .engine.state import InterviewState, QuestionCandidate, TurnRecord
 from .heuristics import ALL as HEURISTICS
-from .heuristics import Features, constant_value, evaluate, to_report
+from .heuristics import Features, constant_value, report_rows
 from .ingest.build import load_build
 from .ingest.jd import load_jd, requirements
 from .ingest.resume import load_resume, split_projects
@@ -1047,7 +1047,7 @@ class Session(object):
                 }
             )
         try:
-            heuristics = to_report(evaluate(self._features()))
+            heuristics = report_rows(self._features())
         except Exception:
             heuristics = []
         return {

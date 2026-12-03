@@ -126,7 +126,6 @@ BOILERPLATE_TOKENS = frozenset(
         "value",
         "object",
         "type",
-        "none",
     )
 )
 
@@ -165,8 +164,15 @@ _FILE_SUFFIXES = frozenset(
 )
 
 _PLACEHOLDER = re.compile(
-    r"(?:\bplaceholder\b|\breplace\s+this\s+with\b|\blorem\s+ipsum\b"
-    r"|<answer>|\bxxx+\b)",
+    # Starter-kit placeholder phrasing only.  A bare ``placeholder`` is a real
+    # technical noun (SQL parameter placeholders, the HTML placeholder
+    # attribute), so it must not erase an answer's credit.
+    r"(?:\bplaceholder[ \t]+(?:answer|text|response|here|goes[ \t]+here)\b"
+    r"|\b(?:your|insert|write|type)[ \t]+answer[ \t]+here\b"
+    r"|\breplace\s+this\s+with\b"
+    r"|\blorem\s+ipsum\b"
+    r"|<answer>"
+    r"|\bxxx+\b)",
     re.IGNORECASE,
 )
 

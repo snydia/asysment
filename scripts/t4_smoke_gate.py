@@ -17,7 +17,11 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from interviewer import config  # noqa: E402
-from interviewer.llm.runtime import load_dynamic_backends, reset_model_state  # noqa: E402
+from interviewer.llm.runtime import (  # noqa: E402
+    flash_attn_setting,
+    load_dynamic_backends,
+    reset_model_state,
+)
 
 # Qwen3's soft switch for disabling the reasoning trace.  It is part of the
 # prompt text so both greedy calls take the same (non-thinking) branch.
@@ -231,12 +235,23 @@ def _final_row(scores):
     return _as_floats(scores)
 
 
+def _all_zero(values):
+    """True for a logits row that carries no distribution (an unfilled row).
+
+    Some llama.cpp builds only populate row 0 of the fixed score matrix, so
+    reading a later row yields zeros.  Zeros are not a distribution: treating
+    them as logits would let two unrelated zero rows "verify" prefix reuse.
+    """
+    return bool(values) and all(value == 0.0 for value in values)
+
+
 def _last_logits(model):
     """Next-token logits after the last ``eval``, from whichever API exists.
 
     ``llama-cpp-python`` exposes them as ``scores``/``_scores`` (two- or
     one-dimensional, and possibly a fixed ``n_ctx`` matrix indexed by
-    ``n_tokens``) or through ``_ctx.get_logits()``.
+    ``n_tokens``) or through ``_ctx.get_logits()``.  An all-zero row is
+    rejected: it means that row was never filled, not that the model is sure.
     """
     for attribute in ("scores", "_scores"):
         try:
@@ -251,10 +266,10 @@ def _last_logits(model):
                 row = _as_floats(scores[n_tokens - 1])
             except (TypeError, IndexError, KeyError):
                 row = None
-            if row is not None:
+            if row is not None and not _all_zero(row):
                 return row
         row = _final_row(scores)
-        if row is not None:
+        if row is not None and not _all_zero(row):
             return row
     try:
         ctx = getattr(model, "_ctx", None)
@@ -263,9 +278,11 @@ def _last_logits(model):
     getter = getattr(ctx, "get_logits", None)
     if getter is not None:
         try:
-            return _final_row(getter())
+            row = _final_row(getter())
         except Exception:
             return None
+        if row is not None and not _all_zero(row):
+            return row
     return None
 
 
@@ -286,6 +303,9 @@ def _verify_next_token(full_logits, incremental_logits):
     and must not be reported.
     """
     if not full_logits or not incremental_logits:
+        return None
+    if _all_zero(full_logits) or _all_zero(incremental_logits):
+        # A zero row is an unfilled score buffer, not evidence of equivalence.
         return None
     if len(full_logits) != len(incremental_logits):
         return False
@@ -459,7 +479,7 @@ def _run_llama(lock_path, model_path):
             n_batch=runtime.get("n_batch", 512),
             n_ubatch=runtime.get("n_ubatch", 512),
             n_gpu_layers=runtime.get("n_gpu_layers", -1),
-            flash_attn=runtime.get("flash_attn", False),
+            flash_attn=flash_attn_setting(runtime),
             verbose=False,
         )
     except Exception as exc:

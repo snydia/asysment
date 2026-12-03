@@ -563,6 +563,55 @@ CONSTANTS = (
         300,
         "Milestone 6: cap the claim text inside the bounded model payload",
     ),
+    # --- Milestone 6: file-ranking weights and evidence scan caps -----------
+    _add(
+        "Centrality importer weight",
+        "centrality_importer_weight",
+        2.0,
+        "DESIGN section 6.4: a file imported by another file ranks higher",
+    ),
+    _add(
+        "Centrality test importer weight",
+        "centrality_test_importer_weight",
+        1.0,
+        "DESIGN section 6.4: a test importing a file is weaker evidence than code",
+    ),
+    _add(
+        "Centrality branch weight",
+        "centrality_branch_weight",
+        0.6,
+        "DESIGN section 6.4: branch density in the file body",
+    ),
+    _add(
+        "Centrality churn weight",
+        "centrality_churn_weight",
+        0.8,
+        "DESIGN section 6.4: commits that touched the file",
+    ),
+    _add(
+        "Centrality line weight",
+        "centrality_line_weight",
+        0.05,
+        "DESIGN section 6.4: file size, deliberately weak",
+    ),
+    _add(
+        "Centrality demotion penalty",
+        "centrality_demotion",
+        6.0,
+        "DESIGN section 6.4: examples, scripts, tests, docs and generated files",
+    ),
+    _add(
+        "Centrality read limit",
+        "centrality_read_limit",
+        80,
+        "DESIGN section 6.4: at most this many files are read for branch density",
+    ),
+    _add(
+        "Requirement evidence scan limit",
+        "requirement_evidence_scan_limit",
+        25,
+        "DESIGN section 6.3: at most this many core files are read for job fit",
+    ),
 )
 
 ALL = tuple(sorted(REGISTRY + CONSTANTS, key=lambda heuristic: heuristic.key))

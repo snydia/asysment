@@ -29,11 +29,24 @@ def _location(anchor):
     return "", None, None, None
 
 
+def _names_path(answer, path):
+    """True when the answer already refers to the anchored file."""
+    if not answer or not path:
+        return False
+    lowered = normalize_ws(answer).casefold()
+    if path.casefold() in lowered:
+        return True
+    base = path.rsplit("/", 1)[-1].casefold()
+    return bool(base) and base in lowered
+
+
 def anchored_follow_up(turn, grade=None):
     """One sentence that names the anchored path and line range."""
     grade = grade if isinstance(grade, dict) else (getattr(turn, "grade", None) or {})
     answer = getattr(turn, "answer", "") or ""
-    location, path, start, end = _location(getattr(turn, "anchor", None))
+    anchor = getattr(turn, "anchor", None)
+    kind = anchor.get("type") if isinstance(anchor, dict) else None
+    location, path, start, end = _location(anchor)
     if location:
         if not answer.strip():
             text = (
@@ -45,16 +58,21 @@ def anchored_follow_up(turn, grade=None):
                 "That looked like a placeholder rather than your own words. "
                 "What does %s actually do, step by step?" % location
             )
+        elif kind == "commit":
+            text = (
+                "Your answer did not discuss %s. What did that commit change, "
+                "and why?" % location
+            )
+        elif _names_path(answer, path):
+            text = (
+                "Your answer mentioned `%s`. Which branch in lines %d-%d would "
+                "you change first, and why?" % (path, start, end)
+            )
         else:
             text = (
-                "Your answer did not mention %s. Which branch in that range "
-                "would you change first, and why?" % location
+                "Your answer did not mention `%s`. Which branch in lines %d-%d "
+                "would you change first, and why?" % (path, start, end)
             )
-    elif path:
-        text = (
-            "Which line in `%s` implements that behaviour, and what happens "
-            "when the input is wrong?" % path
-        )
     else:
         text = (
             "Which file of the project contains that work, and what does that "

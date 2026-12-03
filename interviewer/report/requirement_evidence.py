@@ -12,6 +12,7 @@ import re
 
 from ..analysis.centrality import is_demoted
 from ..analysis.gitrepo import GitRepo
+from ..heuristics import constant_value
 
 _SOURCE_SUFFIXES = (
     ".py",
@@ -30,11 +31,11 @@ _SOURCE_SUFFIXES = (
     ".go",
     ".rs",
 )
-_SCAN_LIMIT = 25
+_SCAN_LIMIT = constant_value("requirement_evidence_scan_limit", 25)
 
 _SQL = re.compile(
-    r"\b(?:sqlite3?|psycopg2?|sqlalchemy|mysql|postgres(?:ql)?|database|relational)\b"
-    r"|\bselect\b[^\n]{0,120}\bfrom\b"
+    r"\b(?:sqlite3?|psycopg2?|sqlalchemy|mysql|postgres(?:ql)?)\b"
+    r"|\bselect\b[^;\n]{0,120}\bfrom\b"
     r"|\bcreate\s+(?:table|index)\b"
     r"|\binsert\s+into\b"
     r"|\bpragma\b",
@@ -49,7 +50,14 @@ _HTTP = re.compile(
 )
 _TESTING = re.compile(r"\b(?:unittest|pytest|assert|def\s+test_|describe\s*\()", re.IGNORECASE)
 _SCHEDULE = re.compile(r"\b(?:cron|scheduler?|apscheduler|periodic|Timer\s*\()", re.IGNORECASE)
-_ETL = re.compile(r"\b(?:etl|pipeline|extract|transform|load)\b", re.IGNORECASE)
+# ``load`` alone is a function name (``store.load``) and ``pipeline`` alone is a
+# build pipeline, so ETL needs a second, data-movement word in the same line.
+_ETL = re.compile(
+    r"\betl\b"
+    r"|\b(?:extract|transform)\b[^;]{0,80}\b(?:transform|load|pipeline|warehouse)\b"
+    r"|\b(?:pipeline|warehouse|dataframe)\b[^;]{0,80}\b(?:extract|transform|load|etl)\b",
+    re.IGNORECASE,
+)
 _QUALITY = re.compile(
     r"\b(?:duplicates?|missing|validat(?:e|ion)|quality|wrong\s+type|ValueError)\b",
     re.IGNORECASE,
@@ -58,6 +66,24 @@ _DESIGN = re.compile(
     r"\b(?:design|architecture|trade-?offs?|refactor|module|interface|class)\b",
     re.IGNORECASE,
 )
+_STORAGE = re.compile(
+    r"\b(?:open\s*\(|json\.dumps|jsonl|persist|fs\.write|writeFile|append\w*"
+    r"|\.write\s*\()",
+    re.IGNORECASE,
+)
+# Only container-technology names prove a Docker requirement: "containers" is
+# ordinary C++/data-structure vocabulary (``std::vector`` is a container), so it
+# can never carry a container requirement on its own.
+_DOCKER = re.compile(
+    r"\b(?:docker|dockerfile|kubernetes|kubectl|k8s)\b",
+    re.IGNORECASE,
+)
+_REDIS = re.compile(
+    r"\b(?:redis|memcached|cach(?:e|ing)|ttl)\b|\.setex\s*\(",
+    re.IGNORECASE,
+)
+_JAVA = re.compile(r"\b(?:public|private|protected)\s+(?:static\s+)?class\b|\bimport\s+java\.")
+_CPP = re.compile(r"#include\s*[<\"]|\bstd::|\btemplate\s*<")
 
 
 class Rule(object):
@@ -104,25 +130,84 @@ def _testing_anchor(path, text):
     return bool(_TESTING.search(text or ""))
 
 
-def _always(path, text):
-    del path, text
-    return True
+def _design_anchor(path, text):
+    """Only an actual design term proves a design requirement.
+
+    The anchor text is the resolved code span (or commit message); an unrelated
+    span with no design vocabulary proves nothing.
+    """
+    return bool(_DESIGN.search(path or "")) or bool(_DESIGN.search(text or ""))
+
+
+def _storage_anchor(path, text):
+    del path
+    return bool(_STORAGE.search(text or ""))
 
 
 def _version_control_anchor(path, text):
-    """A commit anchor, a .gitignore or a changelog proves version control."""
-    del text
+    """A commit message, a .gitignore or a changelog proves version control.
+
+    An empty path is the commit-message anchor, so the message itself must be
+    present: an empty commit message proves nothing.
+    """
     if not path:
-        return True
+        return bool(text)
     lowered = (path or "").lower()
     return lowered.endswith(".gitignore") or "changelog" in lowered
 
 
+def _is_dockerfile(path):
+    """True for a Dockerfile or compose file name.
+
+    Only these file names can carry a container definition.  In particular a
+    ``FROM`` line means nothing outside them: Python's ``from pathlib import
+    Path`` starts with the same three letters.
+    """
+    base = (path or "").lower().rsplit("/", 1)[-1]
+    return base == "dockerfile" or base.startswith("dockerfile.") or base.startswith("docker-compose")
+
+
+def _docker_anchor(path, text):
+    if _is_dockerfile(path):
+        return True
+    return bool(_DOCKER.search(text or ""))
+
+
+def _redis_anchor(path, text):
+    lowered = (path or "").lower()
+    if "redis" in lowered.rsplit("/", 1)[-1]:
+        return True
+    return bool(_REDIS.search(text or ""))
+
+
+def _java_anchor(path, text):
+    lowered = (path or "").lower()
+    if lowered.endswith(".java"):
+        return True
+    return bool(_JAVA.search(text or ""))
+
+
+def _cpp_anchor(path, text):
+    lowered = (path or "").lower()
+    if lowered.endswith((".c", ".h", ".cc", ".cpp", ".hpp")):
+        return True
+    return bool(_CPP.search(text or ""))
+
+
+# Order is precedence: the first rule whose triggers the requirement text names
+# wins.  Language rules and ``testing`` come before ``docker`` and ``http``, so a
+# "C++17 ... standard containers" requirement resolves to ``cpp`` rather than
+# ``docker`` and "unit tests or API tests" resolves to ``testing`` rather than
+# ``http``.
 _RULES = (
     Rule(
         "sql",
         ("sql", "database", "relational", "postgres", "postgresql", "sqlite", "query", "queries"),
         (
+            # Only distinctive SQL evidence: a generic noun (table, query,
+            # schema, ...) also names JSON, lists, CLI output and parcels, so it
+            # can never prove SQL on its own.  A term containing ``...`` is a
+            # SQL select shape: its words in order around a real column list.
             "sql",
             "sqlite",
             "sqlite3",
@@ -131,24 +216,13 @@ _RULES = (
             "psycopg",
             "psycopg2",
             "mysql",
-            "database",
-            "relational",
-            "query",
-            "queries",
-            "select",
-            "join",
-            "schema",
-            "table",
+            "relational database",
+            "select ... from",
+            "insert into",
+            "create table",
         ),
         _sql_anchor,
         "SQL needs a SQL/SQLite/PostgreSQL term in the answer or SQL statements in the anchored code.",
-    ),
-    Rule(
-        "http",
-        ("http", "rest", "api", "endpoint", "endpoints", "server"),
-        ("http", "rest", "api", "endpoint", "endpoints", "server", "request", "response", "route", "url"),
-        lambda path, text: bool(_HTTP.search(text or "")) or bool(_HTTP.search(path or "")),
-        "The HTTP/API requirement needs request-handling evidence in the answer or the anchored code.",
     ),
     Rule(
         "python",
@@ -158,11 +232,18 @@ _RULES = (
         "A Python requirement is proven by a Python term in the answer or a Python file anchor.",
     ),
     Rule(
-        "javascript",
-        ("javascript", "node", "node.js", "typescript"),
-        ("javascript", "node", "node.js", "typescript"),
-        _javascript_anchor,
-        "A JavaScript requirement is proven by a JavaScript term in the answer or a JavaScript file anchor.",
+        "java",
+        ("java", "jvm"),
+        ("java", "jdk", "jvm", "maven", "gradle"),
+        _java_anchor,
+        "A Java requirement is proven by a Java term in the answer or a Java file anchor.",
+    ),
+    Rule(
+        "cpp",
+        ("c++", "cpp", "c plus plus"),
+        ("c++", "cpp", "std::", "template"),
+        _cpp_anchor,
+        "A C++ requirement is proven by a C++ term in the answer or a C/C++ file anchor.",
     ),
     Rule(
         "testing",
@@ -172,12 +253,27 @@ _RULES = (
         "A testing requirement needs a test term in the answer or test/assert evidence in the anchored code.",
     ),
     Rule(
+        "http",
+        # A requirement only asks for HTTP when it names the protocol or its
+        # request-handling vocabulary; a bare "API" also appears in "API
+        # documentation", which is a writing requirement, not a server one.
+        ("http", "rest", "endpoint", "endpoints", "server"),
+        ("http", "rest", "api", "endpoint", "endpoints", "server", "request", "response", "route", "url"),
+        lambda path, text: bool(_HTTP.search(text or "")) or bool(_HTTP.search(path or "")),
+        "The HTTP/API requirement needs request-handling evidence in the answer or the anchored code.",
+    ),
+    Rule(
+        "javascript",
+        ("javascript", "node", "node.js", "typescript"),
+        ("javascript", "node", "node.js", "typescript"),
+        _javascript_anchor,
+        "A JavaScript requirement is proven by a JavaScript term in the answer or a JavaScript file anchor.",
+    ),
+    Rule(
         "storage",
         ("storage", "persist", "append-only", "file", "files"),
         ("storage", "persist", "append", "append-only", "jsonl", "file", "files", "disk", "save", "saved"),
-        lambda path, text: bool(
-            re.search(r"\b(?:open\s*\(|json\.dumps|jsonl|persist|fs\.write|writeFile)", text or "")
-        ),
+        _storage_anchor,
         "A storage requirement needs a storage term in the answer or write/append evidence in the anchored code.",
     ),
     Rule(
@@ -212,14 +308,30 @@ _RULES = (
         "design",
         ("design", "architecture", "trade-off", "tradeoff", "object-oriented", "classes"),
         ("design", "architecture", "trade-off", "tradeoff", "refactor", "module", "interface", "class"),
-        lambda path, text: bool(_DESIGN.search(path or "")) or text is not None,
-        "A design requirement is proven by a design term in the answer or an anchored code span.",
+        _design_anchor,
+        "A design requirement is proven by a design term in the answer or in the anchored code span.",
+    ),
+    Rule(
+        "docker",
+        # A requirement asks for containers only when it names the technology:
+        # "container"/"containers" alone is C++ and data-structure vocabulary.
+        ("docker", "dockerfile", "kubernetes", "k8s"),
+        ("docker", "dockerfile", "container", "containers", "kubernetes", "k8s", "deployment"),
+        _docker_anchor,
+        "A container requirement needs Docker/Kubernetes evidence in the answer or the anchored file.",
+    ),
+    Rule(
+        "redis",
+        ("redis", "memcached", "caching", "cache"),
+        ("redis", "memcached", "cache", "caching", "ttl", "key-value"),
+        _redis_anchor,
+        "A caching requirement needs Redis/cache evidence in the answer or the anchored code.",
     ),
     Rule(
         "generic",
         (),
         (),
-        _always,
+        None,
         "The requirement needs one of its own terms in the answer or a resolving code anchor.",
     ),
 )
@@ -281,12 +393,14 @@ _STOPWORDS = frozenset(
 
 
 def rule_for(requirement):
-    """Return the :class:`Rule` whose triggers the requirement text names."""
-    text = (getattr(requirement, "text", "") or "").lower()
-    for rule in _RULES:
-        if not rule.triggers:
-            continue
-        if any(trigger in text for trigger in rule.triggers):
+    """Return the :class:`Rule` whose triggers the requirement text names.
+
+    Every trigger is matched on word boundaries, exactly like ``_pattern``, so
+    ``test`` never fires inside ``latest`` and ``api`` never inside ``rapid``.
+    """
+    text = getattr(requirement, "text", "") or ""
+    for rule, patterns in _TRIGGER_PATTERNS:
+        if patterns and any(pattern.search(text) for pattern in patterns):
             return rule
     return _RULES[-1]
 
@@ -313,27 +427,129 @@ def _terms(requirement):
     return _generic_terms(getattr(requirement, "text", ""))
 
 
+_COLUMN_REF = r"(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)?[A-Za-z_][A-Za-z0-9_]*"
+_SQL_SELECT_LIST = (
+    r"\s*(?:\*|"
+    + _COLUMN_REF
+    + r"(?:\s*\([^)\n]*\))?(?:\s*,\s*"
+    + _COLUMN_REF
+    + r"(?:\s*\([^)\n]*\))?)*)\s+"
+)
+
+
 def _pattern(term):
-    words = [re.escape(piece) for piece in str(term).split()]
+    """Case-insensitive whole-word/phrase pattern for one answer term.
+
+    A term containing ``...`` is a SQL select shape: its left word, a real
+    column list, then its right word (``select ... from``).  Requiring the
+    column list keeps generic English such as "select a file from the menu"
+    from reading as SQL while ``select id, name from notes`` still matches.
+    """
+    text = str(term)
+    if text.casefold() == "c++":
+        # ``C++17``/``C++20`` name the language together with its standard, so
+        # the two-digit version follows the name and must not break the match.
+        body = r"c\+\+(?:\d{2})?"
+    elif "..." in text:
+        left, right = text.split("...", 1)
+        body = r"\s+".join(re.escape(piece) for piece in left.split())
+        body += _SQL_SELECT_LIST
+        body += r"\s+".join(re.escape(piece) for piece in right.split())
+    else:
+        body = r"\s+".join(re.escape(piece) for piece in text.split())
     return re.compile(
-        r"(?<![A-Za-z0-9_])" + r"\s+".join(words) + r"(?![A-Za-z0-9_])",
+        r"(?<![A-Za-z0-9_])" + body + r"(?![A-Za-z0-9_])",
         re.IGNORECASE,
     )
 
 
+_TRIGGER_PATTERNS = tuple(
+    (rule, tuple(_pattern(trigger) for trigger in rule.triggers)) for rule in _RULES
+)
+
+
+def _terms_in(requirement, chunks):
+    """True when one of the requirement's own terms appears in ``chunks``.
+
+    Used for the requirement families that have no dedicated technology anchor
+    (``generic``, and the project-level checks for ``design`` and
+    ``version_control``): they are attachable only when the requirement's own
+    vocabulary actually occurs in the project or anchor evidence.
+    """
+    patterns = tuple(_pattern(term) for term in _terms(requirement))
+    if not patterns:
+        return False
+    for chunk in chunks:
+        text = chunk if isinstance(chunk, str) else ""
+        if not text:
+            continue
+        if any(pattern.search(text) for pattern in patterns):
+            return True
+    return False
+
+# A negator that scopes over a matched term turns it into a denial, never
+# evidence: "I did not use SQL" must not prove SQL.  The contraction form has to
+# be matched without a leading word boundary ("didn't" is one word run).
+_NEGATOR = re.compile(
+    r"\b(?:not|no|never|without)\b|n['\u2019]t\b", re.IGNORECASE
+)
+# Clauses inside one sentence: a negator after a comma/contrast does not scope
+# back over a positive mention ("I was not sure, but we used PostgreSQL").
+_CLAUSE_SPLIT = re.compile(
+    r"[,;]|\b(?:but|however|yet|although|though|whereas)\b", re.IGNORECASE
+)
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+
+
+def _clause_starts(sentence):
+    """Offsets where each clause of ``sentence`` begins."""
+    starts = [0]
+    for separator in _CLAUSE_SPLIT.finditer(sentence):
+        starts.append(separator.end())
+    return starts
+
+
+def _negated_at(sentence, offset):
+    """True when a negator in the clause that holds ``offset`` scopes over it."""
+    start = 0
+    for candidate in _clause_starts(sentence):
+        if candidate <= offset:
+            start = candidate
+        else:
+            break
+    clause_end = len(sentence)
+    for separator in _CLAUSE_SPLIT.finditer(sentence, offset):
+        clause_end = separator.start()
+        break
+    return bool(_NEGATOR.search(sentence[start:clause_end]))
+
+
 def quote_names_requirement(requirement, quote):
-    """True when the verbatim answer quote names the requirement's technology."""
+    """True when the verbatim answer quote names the requirement's technology.
+
+    Matching is case-insensitive on word boundaries, and a term a negator scopes
+    over does not count: an explicit denial never proves a requirement.
+    """
     if not isinstance(quote, str) or not quote.strip():
         return False
-    for term in _terms(requirement):
-        if _pattern(term).search(quote):
-            return True
+    patterns = tuple(_pattern(term) for term in _terms(requirement))
+    for sentence in _SENTENCE_SPLIT.split(quote):
+        if not sentence:
+            continue
+        for pattern in patterns:
+            for match in pattern.finditer(sentence):
+                if not _negated_at(sentence, match.start()):
+                    return True
     return False
 
 
 def anchor_proves(requirement, path, text):
     """True when the anchored code or commit carries the requirement evidence."""
     rule = rule_for(requirement)
+    if rule.anchor is None:
+        # A generic requirement is proven only by its own vocabulary: the
+        # anchor path or text must actually carry one of its terms.
+        return _terms_in(requirement, (path or "", text or ""))
     try:
         return bool(rule.anchor(path or "", text or ""))
     except Exception:
@@ -389,12 +605,20 @@ def project_evidence(project, code_reader=None):
 def attachable(requirement, evidence):
     """True only when this project can honestly substantiate the requirement."""
     rule = rule_for(requirement)
-    paths = (evidence or {}).get("paths") or ()
-    imports = (evidence or {}).get("imports") or ()
-    texts = (evidence or {}).get("texts") or {}
+    paths = list((evidence or {}).get("paths") or ())
+    imports = [str(item) for item in ((evidence or {}).get("imports") or ())]
+    texts = dict((evidence or {}).get("texts") or {})
     tag = rule.tag
-    if tag == "generic" or tag in ("version_control", "design", "storage"):
-        return True
+    if tag == "generic":
+        return _terms_in(requirement, paths + imports + list(texts.keys()) + list(texts.values()))
+    if tag == "design" or tag == "version_control":
+        # The requirement's own vocabulary (design terms, git terms) has to
+        # occur in the project evidence; an unrelated project proves neither.
+        return _terms_in(requirement, paths + imports + list(texts.values()))
+    if tag == "storage":
+        # Storage needs real write/append/persist evidence in the scanned code,
+        # not merely a file that happens to live under a storage-sounding name.
+        return any(_storage_anchor(path, text) for path, text in texts.items())
     if tag == "python":
         return any(path.lower().endswith(".py") for path in paths)
     if tag == "javascript":
@@ -404,6 +628,13 @@ def attachable(requirement, evidence):
         )
     if tag == "testing":
         return any(anchor_proves(requirement, path, texts.get(path, "")) for path in paths)
+    if tag == "docker":
+        # A Dockerfile or compose file is direct container evidence even when
+        # the scanned sources never mention Docker; otherwise the scanned code
+        # must name the technology itself.
+        if any(_is_dockerfile(path) for path in paths):
+            return True
+        return any(_docker_anchor(path, text) for path, text in texts.items())
     if tag == "sql":
         if any(path.lower().endswith(".sql") for path in paths):
             return True
@@ -459,7 +690,7 @@ def anchor_items(store, anchor, facts=None):
                 text = ""
         if not text and repo_path:
             text = _git_text(repo_path, path)
-        lines = text.splitlines() if text else []
+        lines = text.split("\n") if text else []
         span = "\n".join(lines[max(0, start - 1) : max(0, end)])
         return [(path, span)]
     if kind == "commit":

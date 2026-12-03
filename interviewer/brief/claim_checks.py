@@ -24,7 +24,9 @@ import ast
 import json
 import re
 
+from ..analysis.centrality import is_demoted
 from ..evidence.model import Claim, Evidence
+from ..evidence.store import path_problem
 from ..heuristics import constant_value
 from ..util.text import BOILERPLATE_TOKENS, find_quote, normalize_ws
 
@@ -98,6 +100,8 @@ _IMPORT_SPEC = re.compile(
     r"""(?:\bimport\s+[^'"]*?\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)['"]([^'"]+)['"]"""
 )
 _PY_IMPORT = re.compile(r"^\s*(?:from\s+([A-Za-z_][\w.]*)\s+import\b|import\s+([A-Za-z_][\w.]*))", re.MULTILINE)
+# A script loaded from a CDN is a library, exactly like a package dependency.
+_CDN_SCRIPT = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*['"]\s*https?://""", re.IGNORECASE)
 _STOP_WORDS = frozenset(
     (
         "built",
@@ -192,10 +196,12 @@ def _is_source(path):
 def _sources(facts):
     """Yield ``(path, text)`` for source files, core-ranked files first."""
     ordered = []
+    seen = set()
     for path in (facts.get("ranked_files") or []) + _files(facts):
-        if path in ordered:
+        if path in seen:
             continue
         if _is_source(path):
+            seen.add(path)
             ordered.append(path)
     for path in ordered:
         text = _read(facts, path)
@@ -361,6 +367,16 @@ def _check_canvas_game(claim, facts, lowered):
         for specifier in _IMPORT_SPEC.findall(raw):
             if specifier.startswith((".", "/", "node:")):
                 continue
+            return None
+    # An HTML page that pulls a library from a CDN is a library dependency even
+    # when package.json is empty and every local import is relative.
+    for path in files:
+        if not path.lower().endswith((".html", ".htm")):
+            continue
+        raw = _read(facts, path)
+        if raw is None:
+            return None  # cannot prove "no libraries"
+        if _CDN_SCRIPT.search(raw):
             return None
     package_path = next((path for path in files if path.rsplit("/", 1)[-1] == "package.json"), None)
     if package_path is None:
@@ -806,7 +822,10 @@ def _check_wallet_refund(claim, facts, lowered):
         )
     if payment is None:
         return None
-    return _verified(claim, [payment], "wallet pay/refund path with integer paise amounts")
+    evidence = [payment]
+    if wallet is not None and wallet != payment:
+        evidence.append(wallet)
+    return _verified(claim, evidence, "wallet pay/refund path with integer paise amounts")
 
 
 def _check_menu_search_inbox(claim, facts, lowered):
@@ -1250,7 +1269,7 @@ def _candidate_spans(facts, claim):
             if key in seen:
                 continue
             seen.add(key)
-            snippet = "\n".join(raw.splitlines()[start - 1:end])
+            snippet = "\n".join(raw.split("\n")[start - 1:end])
             spans.append(
                 {
                     "path": path,
@@ -1322,10 +1341,27 @@ def llm_upgrade_claims(claims, facts, llm, deadline=None):
     return _apply_proposals(claims, candidates, proposed, facts)
 
 
+def _span_overlaps(start, end, spans):
+    """True when ``[start, end]`` overlaps one of the candidate ``spans``."""
+    for span in spans:
+        span_start = span.get("start_line")
+        span_end = span.get("end_line")
+        if not _is_int(span_start) or not _is_int(span_end):
+            continue
+        if start <= span_end and end >= span_start:
+            return True
+    return False
+
+
 def _apply_proposals(claims, candidates, proposed, facts):
     files = set(_files(facts))
     counts = _file_lines(facts)
     allowed = {item["index"] for item in candidates}
+    offered = {
+        item.get("index"): item.get("spans") or ()
+        for item in candidates
+        if isinstance(item, dict)
+    }
     result = list(claims)
     upgraded = set()
     for item in proposed:
@@ -1340,6 +1376,12 @@ def _apply_proposals(claims, candidates, proposed, facts):
         quote = item.get("quote")
         if not isinstance(path, str) or path not in files or path not in counts:
             continue
+        if path_problem(path) is not None:
+            continue
+        if is_demoted(path):
+            # A demo/example/test/doc/generated file can never raise a claim:
+            # it is not the candidate's core implementation.
+            continue
         if not _is_int(start) or not _is_int(end):
             continue
         count = counts.get(path) or 0
@@ -1347,12 +1389,16 @@ def _apply_proposals(claims, candidates, proposed, facts):
             continue
         if end - start + 1 > int(_SPAN_LINES):
             continue
+        # The model may only choose among the windows it was shown; a range in
+        # an unrelated part of the file is not validated against the claim.
+        if not _span_overlaps(start, end, offered.get(index) or ()):
+            continue
         if not isinstance(quote, str) or len(normalize_ws(quote)) < int(_MIN_QUOTE_CHARS):
             continue
         raw = _read(facts, path)
         if raw is None:
             continue
-        window = "\n".join(raw.splitlines()[start - 1:end])
+        window = "\n".join(raw.split("\n")[start - 1:end])
         if find_quote(window, quote) is None:
             continue
         claim = result[index]
