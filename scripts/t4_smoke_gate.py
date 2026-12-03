@@ -17,7 +17,18 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from interviewer import config  # noqa: E402
-from interviewer.llm.runtime import load_dynamic_backends  # noqa: E402
+from interviewer.llm.runtime import load_dynamic_backends, reset_model_state  # noqa: E402
+
+# Qwen3's soft switch for disabling the reasoning trace.  It is part of the
+# prompt text so both greedy calls take the same (non-thinking) branch.
+_NO_THINK = " /no_think"
+_PROMPT_SUFFIX = "Return the single word ready." + _NO_THINK
+_GENERATE_MAX_TOKENS = 16
+_DECODE_TOKENS = 8
+# Full-sequence and incremental eval of the same tokens may batch matmuls
+# differently, so next-token logits are allowed a small numeric drift.  The
+# argmax token must still match exactly.
+_LOGIT_TOLERANCE = 0.5
 
 GATES = (
     ("cuda_visible", "CUDA visible with n_gpu_layers=-1", 1),
@@ -49,6 +60,14 @@ def _passes(name, value):
     if name in ("load_seconds", "peak_vram_gib"):
         return float(value) <= limit
     return float(value) >= limit
+
+
+def _gate_ok(values, reuse_verified=True):
+    """Every gate present and passing, and the reuse ratio independently proven."""
+    return all(
+        values.get(name) is not None and _passes(name, values[name])
+        for name, _label, _limit in GATES
+    ) and bool(reuse_verified)
 
 
 def _table(label, values):
@@ -122,68 +141,245 @@ def _static_prefix():
     return " ".join([sentence] * 456) + " "
 
 
-def _timings_from_response(response):
-    timings = response.get("timings") or {}
-    return (
-        timings.get("prompt_per_second"),
-        timings.get("predicted_per_second"),
-        timings.get("prompt_ms"),
-    )
+def _reset_state(model):
+    """Put the model into a clean state: KV reset and greedy RNG reseeded.
 
-
-def _timings_from_eval(model, prefix, decode_tokens=8):
-    """Explicit timings from ``Llama.eval`` and token counters.
-
-    Used only when the response carries no ``timings`` dict.  Returns
-    ``(prefill_per_second, decode_per_second, prefill_ms)`` or ``None`` when
-    even the explicit path is unavailable.
+    Every measurement below starts here.  ``LlamaRAMCache`` can restore a
+    saved state that includes tokens a previous call generated; that is the
+    cross-call leak which made the first T4 greedy call continue raw text while
+    the second one emitted a thinking block.  The runtime keeps its cache; the
+    gate resets explicitly and detaches the cache so both calls start equal.
     """
+    return reset_model_state(model, seed=0)
+
+
+def _disable_cache(model):
+    """Detach the token-level KV cache for the gate's explicit measurements.
+
+    A cache restore of the whole prompt would turn the "incremental" timing
+    into a state load and fake a small prefix-reuse ratio.  The gate measures
+    KV reuse directly through ``eval`` instead, so it runs without the cache.
+    """
+    setter = getattr(model, "set_cache", None)
+    if setter is None:
+        return False
     try:
-        tokens = model.tokenize(prefix.encode("utf-8"))
-        if not tokens:
-            return None
-        began = time.monotonic()
-        model.eval(tokens)
-        prefill_seconds = time.monotonic() - began
-        if prefill_seconds <= 0:
-            return None
-        prefill = len(tokens) / prefill_seconds
-        single = tokens[-1:]
-        began = time.monotonic()
-        for _ in range(decode_tokens):
-            model.eval(single)
-        decode_seconds = time.monotonic() - began
-        decode = (decode_tokens / decode_seconds) if decode_seconds > 0 else None
-        return prefill, decode, prefill_seconds * 1000.0
+        setter(None)
+        return True
     except Exception:
-        return None
+        return False
 
 
-def _one_call(model, prefix):
-    setter = getattr(model, "set_seed", None)
-    if setter is not None:
-        try:
-            setter(0)
-        except Exception:
-            pass
+def _greedy_text(model, prompt):
     response = model.create_completion(
-        prefix + "Return the single word ready.",
-        max_tokens=16,
+        prompt,
+        max_tokens=_GENERATE_MAX_TOKENS,
         temperature=0.0,
         top_k=1,
         top_p=1.0,
         repeat_penalty=1.0,
         seed=0,
     )
-    text = response["choices"][0]["text"]
-    prefill, decode, prompt_ms = _timings_from_response(response)
-    if prefill is None or decode is None:
-        explicit = _timings_from_eval(model, prefix)
-        if explicit is not None:
-            prefill = prefill if prefill is not None else explicit[0]
-            decode = decode if decode is not None else explicit[1]
-            prompt_ms = prompt_ms if prompt_ms is not None else explicit[2]
-    return text, prefill, decode, prompt_ms
+    return response["choices"][0]["text"]
+
+
+def _greedy_gate(model, prompt):
+    """Run one greedy prompt twice, each from an identical clean KV state.
+
+    Returns ``(identical, first_text, second_text)``.  Both generated text and
+    token IDs are compared; a mismatch is explained on stderr with the first
+    differing token and the surrounding fragments.
+    """
+    _reset_state(model)
+    first = _greedy_text(model, prompt)
+    _reset_state(model)
+    second = _greedy_text(model, prompt)
+    first_ids = _token_ids(model, first)
+    second_ids = _token_ids(model, second)
+    identical = first == second and (
+        first_ids is None or second_ids is None or first_ids == second_ids
+    )
+    if not identical:
+        _report_token_difference(model, first, second)
+    return identical, first, second
+
+
+def _as_floats(values):
+    try:
+        items = list(values)
+    except TypeError:
+        return None
+    result = []
+    for value in items:
+        try:
+            result.append(float(value))
+        except (TypeError, ValueError):
+            return None
+    return result or None
+
+
+def _final_row(scores):
+    """Last logits row from a 2-D ``(n_tokens, vocab)`` or 1-D array."""
+    try:
+        row = scores[-1]
+    except (TypeError, IndexError, KeyError):
+        return None
+    values = _as_floats(row)
+    if values is not None:
+        return values
+    # A one-dimensional array is already the logits of a single token.
+    return _as_floats(scores)
+
+
+def _last_logits(model):
+    """Next-token logits after the last ``eval``, from whichever API exists.
+
+    ``llama-cpp-python`` exposes them as ``scores``/``_scores`` (two- or
+    one-dimensional, and possibly a fixed ``n_ctx`` matrix indexed by
+    ``n_tokens``) or through ``_ctx.get_logits()``.
+    """
+    for attribute in ("scores", "_scores"):
+        try:
+            scores = getattr(model, attribute, None)
+        except Exception:
+            scores = None
+        if scores is None:
+            continue
+        n_tokens = getattr(model, "n_tokens", None)
+        if isinstance(n_tokens, int) and 0 < n_tokens:
+            try:
+                row = _as_floats(scores[n_tokens - 1])
+            except (TypeError, IndexError, KeyError):
+                row = None
+            if row is not None:
+                return row
+        row = _final_row(scores)
+        if row is not None:
+            return row
+    try:
+        ctx = getattr(model, "_ctx", None)
+    except Exception:
+        ctx = None
+    getter = getattr(ctx, "get_logits", None)
+    if getter is not None:
+        try:
+            return _final_row(getter())
+        except Exception:
+            return None
+    return None
+
+
+def _argmax(values):
+    best_index = 0
+    best_value = values[0]
+    for index in range(1, len(values)):
+        if values[index] > best_value:
+            best_index = index
+            best_value = values[index]
+    return best_index
+
+
+def _verify_next_token(full_logits, incremental_logits):
+    """True/False/None: did the incremental path reproduce the full eval?
+
+    ``None`` means the model exposed no logits, so the ratio cannot be proven
+    and must not be reported.
+    """
+    if not full_logits or not incremental_logits:
+        return None
+    if len(full_logits) != len(incremental_logits):
+        return False
+    if _argmax(full_logits) != _argmax(incremental_logits):
+        return False
+    for first, second in zip(full_logits, incremental_logits):
+        if abs(first - second) > _LOGIT_TOLERANCE:
+            return False
+    return True
+
+
+def _measure_kv_reuse(model, prefix, suffix, decode_tokens=_DECODE_TOKENS):
+    """Time a real incremental prefill and prove that it reused the prefix KV.
+
+    ``full_ms`` is a reset plus one ``eval(prefix_tokens + suffix_tokens)``.
+    ``incremental_ms`` is a reset, an untimed ``eval(prefix_tokens)``, then a
+    timed ``eval(suffix_tokens)`` -- the cost a cached continuation actually
+    pays.  ``ratio = incremental_ms / full_ms`` is reported only when the
+    incremental path produces the same next-token logits as the full eval, so
+    an empty or stale cache cannot fake a small ratio.
+    """
+    prefix_tokens = _token_ids(model, prefix)
+    suffix_tokens = _token_ids(model, suffix)
+    if not prefix_tokens or not suffix_tokens:
+        sys.stderr.write("t4_smoke_gate: prefix reuse not measured: no tokenizer\n")
+        return None
+    _reset_state(model)
+    began = time.monotonic()
+    model.eval(prefix_tokens + suffix_tokens)
+    full_ms = (time.monotonic() - began) * 1000.0
+    full_logits = _last_logits(model)
+    prefill = None
+    if full_ms > 0:
+        prefill = (len(prefix_tokens) + len(suffix_tokens)) / (full_ms / 1000.0)
+    # Decode throughput: one token at a time on top of the full prompt state.
+    began = time.monotonic()
+    single = suffix_tokens[-1:]
+    for _ in range(decode_tokens):
+        model.eval(single)
+    decode_ms = (time.monotonic() - began) * 1000.0
+    decode = (decode_tokens / (decode_ms / 1000.0)) if decode_ms > 0 else None
+    _reset_state(model)
+    model.eval(prefix_tokens)
+    began = time.monotonic()
+    model.eval(suffix_tokens)
+    incremental_ms = (time.monotonic() - began) * 1000.0
+    incremental_logits = _last_logits(model)
+    verified = _verify_next_token(full_logits, incremental_logits)
+    full_token = _argmax(full_logits) if full_logits else None
+    incremental_token = _argmax(incremental_logits) if incremental_logits else None
+    ratio = None
+    if verified is None:
+        sys.stderr.write(
+            "t4_smoke_gate: prefix reuse cannot be verified: "
+            "the model exposes no next-token logits\n"
+        )
+    elif not verified:
+        sys.stderr.write(
+            "t4_smoke_gate: prefix reuse verification failed: "
+            "full next token %r, incremental next token %r; ratio withheld\n"
+            % (full_token, incremental_token)
+        )
+    elif full_ms > 0 and incremental_ms > 0:
+        ratio = incremental_ms / full_ms
+    return {
+        "ratio": ratio,
+        "full_ms": full_ms,
+        "incremental_ms": incremental_ms,
+        "prefill_tokens_per_second": prefill,
+        "decode_tokens_per_second": decode,
+        "verified": bool(verified),
+        "full_token": full_token,
+        "incremental_token": incremental_token,
+    }
+
+
+def _measure_model(model, prefix, suffix):
+    """All live-model gates: greedy identity plus explicit KV-reuse timing."""
+    identical, _first, _second = _greedy_gate(model, prefix + suffix)
+    reuse = _measure_kv_reuse(model, prefix, suffix)
+    if reuse is None:
+        reuse = {
+            "ratio": None,
+            "prefill_tokens_per_second": None,
+            "decode_tokens_per_second": None,
+            "verified": False,
+        }
+    return {
+        "identical_greedy": 1 if identical else 0,
+        "prefix_reuse_ratio": reuse["ratio"],
+        "reuse_verified": reuse["verified"],
+        "prefill_tokens_per_second": reuse["prefill_tokens_per_second"],
+        "decode_tokens_per_second": reuse["decode_tokens_per_second"],
+    }
 
 
 def _run_mock():
@@ -269,51 +465,33 @@ def _run_llama(lock_path, model_path):
     except Exception as exc:
         return None, False, "model load failed: %s" % (exc,)
     load_seconds = time.monotonic() - began
-    cache_class = getattr(llama_cpp, "LlamaRAMCache", None)
-    if cache_class is not None:
-        try:
-            model.set_cache(cache_class(capacity_bytes=256 * 1024 * 1024))
-        except Exception:
-            pass
-    # Both calls share one cache/reset discipline: clear state once before the
-    # pair, then issue the same request twice so the second one reuses the
-    # longest common prefix.
-    resetter = getattr(model, "reset", None)
-    if resetter is not None:
-        try:
-            resetter()
-        except Exception:
-            pass
+    # The gate times KV reuse explicitly, so detach the token-level RAM cache;
+    # a whole-prompt cache restore would otherwise fake the incremental timing.
+    _disable_cache(model)
     prefix = _static_prefix()
+    suffix = _PROMPT_SUFFIX
     try:
-        first_text, first_prefill, first_decode, first_ms = _one_call(model, prefix)
-        # Peak VRAM is measured during the second identical call only.
+        # Peak VRAM is sampled while the measured calls run.
         with _VramSampler() as sampler:
-            second_text, second_prefill, second_decode, second_ms = _one_call(model, prefix)
+            measured = _measure_model(model, prefix, suffix)
         vram = sampler.peak
     except Exception as exc:
         return None, False, "generation failed: %s" % (exc,)
-    prefill = second_prefill
-    decode = second_decode
-    ratio = None
-    if first_ms and second_ms is not None:
-        ratio = second_ms / first_ms
-    identical = first_text == second_text
-    if not identical:
-        _report_token_difference(model, first_text, second_text)
+    if measured["prefix_reuse_ratio"] is None:
+        sys.stderr.write(
+            "t4_smoke_gate: prefix reuse ratio withheld; "
+            "the incremental prefill was not proven equivalent to the full eval\n"
+        )
     values = {
         "cuda_visible": 1,
         "load_seconds": load_seconds,
-        "prefill_tokens_per_second": prefill,
-        "decode_tokens_per_second": decode,
+        "prefill_tokens_per_second": measured["prefill_tokens_per_second"],
+        "decode_tokens_per_second": measured["decode_tokens_per_second"],
         "peak_vram_gib": vram,
-        "identical_greedy": 1 if identical else 0,
-        "prefix_reuse_ratio": ratio,
+        "identical_greedy": measured["identical_greedy"],
+        "prefix_reuse_ratio": measured["prefix_reuse_ratio"],
     }
-    ok = all(
-        values[name] is not None and _passes(name, values[name])
-        for name, _label, _limit in GATES
-    )
+    ok = _gate_ok(values, measured["reuse_verified"])
     return values, ok, "llama"
 
 

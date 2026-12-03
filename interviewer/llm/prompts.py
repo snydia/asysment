@@ -18,6 +18,11 @@ _KIND_TASKS = {
     "notes": "Sort the supplied observations into verified, contradicted or unclear.",
     "report": "Assess only what the supplied evidence shows. Say Inconclusive when it is not enough.",
     "grade": "Grade the candidate answer against the supplied code key points. Use only the supplied facts and closed labels.",
+    "claim_check": (
+        "For each resume claim and its candidate code spans, return at most one span that proves "
+        "the claim. Copy path, start_line, end_line and a quote verbatim from the supplied span. "
+        "Return an empty checks list when no supplied span proves a claim. Never guess a path or a line."
+    ),
 }
 
 

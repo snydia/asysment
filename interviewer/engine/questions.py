@@ -8,7 +8,10 @@ the artifact types the code index detected.
 
 import re
 
+from ..analysis.centrality import is_demoted
 from ..heuristics import constant_value
+from ..report.requirement_evidence import attachable, project_evidence
+from ..util.text import is_boilerplate
 from .state import AREAS, AREA_ORDER, QuestionCandidate
 
 _ANSWER_KEY_MAX = constant_value("answer_key_max_tokens", 6)
@@ -17,6 +20,7 @@ _ANSWER_KEY_MIN = constant_value("answer_key_min_tokens", 3)
 _TOKEN = re.compile(r"[a-z0-9_+#.]{4,}")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{3,}")
 _WORD = re.compile(r"[A-Za-z0-9_+#.]+")
+_STRING = re.compile(r"""(?:"([^"\\\n]{3,80})"|'([^'\\\n]{3,80})')""")
 
 _STOPWORDS = frozenset(
     (
@@ -161,44 +165,87 @@ def _is_documentation_path(path):
     return lowered.endswith((".md", ".rst", ".txt", ".adoc"))
 
 
-def _tokens(text, limit=_ANSWER_KEY_MAX):
+def _unique(sequence, limit):
     seen = []
-    for token in _TOKEN.findall((text or "").lower()):
+    for token in sequence:
         if token not in seen:
             seen.append(token)
         if len(seen) >= limit:
             break
-    return tuple(seen)
+    return seen
+
+
+def _tokens(text, limit=_ANSWER_KEY_MAX):
+    result = []
+    for token in _TOKEN.findall((text or "").lower()):
+        if is_boilerplate(token):
+            continue
+        result.append(token)
+    return tuple(_unique(result, limit))
 
 
 def _identifiers(text):
     counts = {}
     for match in _IDENTIFIER.finditer(text or ""):
         token = match.group(0)
-        if token.casefold() in _STOPWORDS:
+        if token.casefold() in _STOPWORDS or is_boilerplate(token):
             continue
         counts[token] = counts.get(token, 0) + 1
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0].casefold()))
     return [name for name, _count in ordered]
 
 
-def _answer_key(*parts):
+def _string_tokens(text):
+    """Domain string literals such as a Markdown heading or a JSON key."""
+    result = []
+    for match in _STRING.finditer(text or ""):
+        literal = match.group(1) or match.group(2) or ""
+        for token in _IDENTIFIER.findall(literal):
+            lowered = token.casefold()
+            if lowered in _STOPWORDS or is_boilerplate(token):
+                continue
+            result.append(lowered)
+    return result
+
+
+def _path_names(parts):
+    """File stems and basenames carried by path-like answer-key inputs."""
+    names = set()
+    for part in parts:
+        if not isinstance(part, str):
+            continue
+        lowered = part.strip().lower().replace("\\", "/")
+        if "/" not in lowered and not lowered.endswith(_SOURCE_SUFFIXES):
+            continue
+        base = lowered.rsplit("/", 1)[-1]
+        if base:
+            names.add(base)
+        for suffix in _SOURCE_SUFFIXES:
+            if base.endswith(suffix):
+                names.add(base[: -len(suffix)])
+    return names
+
+
+def _answer_key(*parts, **kwargs):
+    exclude = {str(value).casefold() for value in (kwargs.get("exclude") or ()) if value}
+    excluded_paths = _path_names(parts)
     tokens = []
     for part in parts:
         source = part if isinstance(part, str) else ""
-        for token in _identifiers(source) + list(_tokens(source, _ANSWER_KEY_MAX)):
+        candidates = _identifiers(source) + _string_tokens(source) + list(
+            _tokens(source, _ANSWER_KEY_MAX)
+        )
+        for token in candidates:
+            lowered = token.casefold()
+            if lowered in exclude or lowered in excluded_paths:
+                continue
             if token not in tokens:
                 tokens.append(token)
             if len(tokens) >= _ANSWER_KEY_MAX:
                 break
         if len(tokens) >= _ANSWER_KEY_MAX:
             break
-    if len(tokens) < _ANSWER_KEY_MIN:
-        for filler in ("storage", "change", "reason"):
-            if filler not in tokens:
-                tokens.append(filler)
-            if len(tokens) >= _ANSWER_KEY_MIN:
-                break
+    # A too-short key is better than an invented generic one.
     return tuple(tokens[:_ANSWER_KEY_MAX])
 
 
@@ -222,17 +269,26 @@ def _read_span(code_reader, repo, path, start, end):
     return "\n".join(lines[first - 1 : last])
 
 
-def _key_for(code_reader, repo, path, start, end, *extra):
-    return _answer_key(_read_span(code_reader, repo, path, start, end), *extra)
+def _key_for(code_reader, repo, path, start, end, *extra, **kwargs):
+    # AST function/class names are the strongest key, so they come first.
+    preferred = tuple(kwargs.get("prefer") or ())
+    return _answer_key(
+        *(preferred + (_read_span(code_reader, repo, path, start, end),) + extra),
+        exclude=kwargs.get("exclude") or (),
+    )
 
 
-def _requirement_ids(requirements, types, limit=3):
+def _requirement_ids(requirements, types, evidence=None, limit=3):
     result = []
     for requirement in requirements or ():
-        if getattr(requirement, "type", "") in types:
-            requirement_id = getattr(requirement, "id", "")
-            if requirement_id:
-                result.append(requirement_id)
+        if getattr(requirement, "type", "") not in types:
+            continue
+        # A requirement is attached only when this project can substantiate it.
+        if evidence is not None and not attachable(requirement, evidence):
+            continue
+        requirement_id = getattr(requirement, "id", "")
+        if requirement_id and requirement_id not in result:
+            result.append(requirement_id)
         if len(result) >= limit:
             break
     return tuple(result)
@@ -270,6 +326,9 @@ def _resume_anchor(store, text):
 
 
 def _files(project):
+    ranked = getattr(project, "facts_map", {}).get("ranked_files") or ()
+    if ranked:
+        return list(ranked)
     lines = getattr(project, "facts_map", {}).get("file_lines") or {}
     return sorted(path for path in lines if isinstance(path, str))
 
@@ -282,8 +341,12 @@ def _source_files(project):
 def _facts_of(project, kind):
     result = []
     for fact in getattr(project, "facts", ()) or ():
-        if getattr(fact, "kind", "") == kind:
-            result.append(fact)
+        if getattr(fact, "kind", "") != kind:
+            continue
+        # A demo or tooling file can never anchor a question about core work.
+        if is_demoted(getattr(fact, "path", "")):
+            continue
+        result.append(fact)
     return result
 
 
@@ -291,10 +354,21 @@ def _symbol(project):
     index = getattr(project, "index", None)
     if index is None:
         return None
-    for symbol in getattr(index, "symbols", ()) or ():
-        if getattr(symbol, "kind", "") in ("function", "method", "class"):
-            return symbol
-    return None
+    ranked = list(getattr(project, "facts_map", {}).get("ranked_files") or ())
+    order = {path: position for position, path in enumerate(ranked)}
+    symbols = [
+        symbol
+        for symbol in (getattr(index, "symbols", ()) or ())
+        if getattr(symbol, "kind", "") in ("function", "method", "class")
+    ]
+    symbols.sort(
+        key=lambda symbol: (
+            order.get(getattr(symbol, "path", ""), len(order) + 1),
+            int(getattr(symbol, "start_line", 0)),
+            getattr(symbol, "name", ""),
+        )
+    )
+    return symbols[0] if symbols else None
 
 
 def _test(project):
@@ -303,6 +377,25 @@ def _test(project):
         return None
     tests = list(getattr(index, "tests", ()) or ())
     return tests[0] if tests else None
+
+
+def _file_symbols(project, path, limit=4):
+    """Function and class names defined in one file, for the answer key."""
+    index = getattr(project, "index", None)
+    if index is None or not path:
+        return []
+    names = []
+    for symbol in getattr(index, "symbols", ()) or ():
+        if getattr(symbol, "path", "") != path:
+            continue
+        if getattr(symbol, "kind", "") not in ("function", "method", "class"):
+            continue
+        name = getattr(symbol, "name", "")
+        if name and name not in names:
+            names.append(name)
+        if len(names) >= limit:
+            break
+    return names
 
 
 def _line_count(project, path, limit):
@@ -344,6 +437,7 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
     name = getattr(project, "name", "")
     repo = getattr(project, "repo", None)
     result = []
+    evidence = project_evidence(project, code_reader)
     source_files = _source_files(project)
     chosen = source_files[0] if source_files else (_files(project)[0] if _files(project) else None)
 
@@ -359,7 +453,16 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
                     "ownership_change",
                     "Walk me through what you changed in `%s` and why." % chosen,
                     anchor,
-                    _key_for(code_reader, repo, chosen, 1, max(1, count or 1), chosen, name),
+                    _key_for(
+                        code_reader,
+                        repo,
+                        chosen,
+                        1,
+                        max(1, count or 1),
+                        chosen,
+                        prefer=_file_symbols(project, chosen),
+                        exclude=(name,),
+                    ),
                     relevance_rank=relevance_rank,
                 )
             )
@@ -406,9 +509,20 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
                     % chosen,
                     anchor,
                     _key_for(
-                        code_reader, repo, chosen, 1, max(1, count or 1), chosen, "design", "tradeoff"
+                        code_reader,
+                        repo,
+                        chosen,
+                        1,
+                        max(1, count or 1),
+                        chosen,
+                        "design",
+                        "tradeoff",
+                        prefer=_file_symbols(project, chosen),
+                        exclude=(name,),
                     ),
-                    _requirement_ids(requirements, _REQUIREMENT_TYPES["design_change"]),
+                    _requirement_ids(
+                        requirements, _REQUIREMENT_TYPES["design_change"], evidence
+                    ),
                     relevance_rank,
                 )
             )
@@ -429,9 +543,18 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
                     % path,
                     anchor,
                     _key_for(
-                        code_reader, repo, path, line, line + 2, path, getattr(test, "name", "")
+                        code_reader,
+                        repo,
+                        path,
+                        line,
+                        line + 2,
+                        path,
+                        getattr(test, "name", ""),
+                        exclude=(name,),
                     ),
-                    _requirement_ids(requirements, _REQUIREMENT_TYPES["tests_gap"]),
+                    _requirement_ids(
+                        requirements, _REQUIREMENT_TYPES["tests_gap"], evidence
+                    ),
                     relevance_rank,
                 )
             )
@@ -477,9 +600,18 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
                 "In `%s`, %s" % (path, _embed_fragment(text)),
                 anchor,
                 _key_for(
-                    code_reader, repo, path, line, line + 2, path, getattr(fact, "detail", "")
+                    code_reader,
+                    repo,
+                    path,
+                    line,
+                    line + 2,
+                    path,
+                    getattr(fact, "detail", ""),
+                    exclude=(name,),
                 ),
-                _requirement_ids(requirements, _REQUIREMENT_TYPES[template_id]),
+                _requirement_ids(
+                    requirements, _REQUIREMENT_TYPES[template_id], evidence
+                ),
                 relevance_rank,
             )
         )
@@ -516,7 +648,7 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
                     "commit_walkthrough",
                     "Walk me through `%s` and what changed in the code." % subject,
                     anchor,
-                    _answer_key(subject, name),
+                    _answer_key(subject, exclude=(name,)),
                     relevance_rank=relevance_rank,
                 )
             )
@@ -534,7 +666,7 @@ def _project_candidates(project, relevance_rank, requirements, store, code_reade
             "overview",
             "In a few sentences, what does %s do?" % name,
             overview_anchor,
-            _answer_key(name, "project"),
+            _answer_key("project", exclude=(name,)),
             relevance_rank=relevance_rank,
         )
     )
@@ -561,6 +693,7 @@ def build_bank(projects, requirements, store, code_reader=None):
 
     if projects:
         first = projects[0]
+        generic_evidence = project_evidence(first, code_reader)
         generic = [
             (
                 "job_fit",
@@ -597,7 +730,9 @@ def build_bank(projects, requirements, store, code_reader=None):
                     _resume_anchor(store, getattr(first, "section_text", "")),
                     key,
                     _requirement_ids(
-                        requirements, _REQUIREMENT_TYPES.get(template_id, ())
+                        requirements,
+                        _REQUIREMENT_TYPES.get(template_id, ()),
+                        generic_evidence,
                     ),
                     0,
                 )

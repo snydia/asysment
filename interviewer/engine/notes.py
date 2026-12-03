@@ -8,7 +8,7 @@ turn's repository anchor with the answer evidence.  Anything unpaired is
 
 from ..heuristics import constant_value
 from ..ingest.sanitize import sanitize
-from .grader import _signal_sentences
+from .grader import _signal_sentences, matched_key_points
 
 _REPO_TYPES = ("code", "commit", "build")
 _ANSWER_LIMIT = constant_value("notes_answer_cap", 20)
@@ -16,6 +16,7 @@ _CONTRADICTED_LIMIT = constant_value("notes_contradicted_cap", 20)
 _UNCLEAR_LIMIT = constant_value("notes_unclear_cap", 40)
 _MANIPULATION_LIMIT = constant_value("notes_manipulation_cap", 40)
 _QUOTE_WORDS = constant_value("grader_quote_max_words", 40)
+_CLAIM_LIMIT = constant_value("notes_claim_cap", 6)
 
 
 def _one_line(value):
@@ -102,12 +103,16 @@ def _anchor_path(anchor):
 
 
 def _matched_keys(turn):
-    answer = (getattr(turn, "answer", "") or "").casefold()
+    """Only keys the deterministic span gate credited with a verbatim quote."""
+    points = matched_key_points(
+        getattr(turn, "answer", "") or "",
+        getattr(turn, "answer_key", ()) or (),
+    )
     keys = []
-    for token in getattr(turn, "answer_key", ()) or ():
-        lowered = str(token).casefold()
-        if lowered and lowered in answer and lowered not in keys:
-            keys.append(str(token))
+    for point in points:
+        key = str(point.get("key") or "")
+        if key and key not in keys:
+            keys.append(key)
     return keys
 
 
@@ -267,10 +272,15 @@ def build_notes(state, belief, projects, claims, store):
         for turn in getattr(state, "turns", ())
     )
     claim_verified, claim_contradicted, claim_unclear = _claim_notes(claims)
+    # A live interviewer reads decision-bearing lines, not every claim: the
+    # contradictions first, then undecided claims, then verified ones.
+    claim_verified = claim_verified[:_CLAIM_LIMIT]
+    claim_contradicted = claim_contradicted[:_CLAIM_LIMIT]
+    claim_unclear = claim_unclear[:_CLAIM_LIMIT]
     if answered:
+        unclear.extend(claim_contradicted)
         unclear.extend(claim_unclear)
         unclear.extend(claim_verified)
-        unclear.extend(claim_contradicted)
     else:
         verified.extend(claim_verified)
         contradicted.extend(claim_contradicted)

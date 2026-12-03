@@ -92,6 +92,35 @@ _GRADE = {
 }
 
 CALL_SCHEMAS = {
+    "claim_check": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["checks"],
+        "properties": {
+            "checks": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": [
+                        "claim_index",
+                        "path",
+                        "start_line",
+                        "end_line",
+                        "quote",
+                    ],
+                    "properties": {
+                        "claim_index": {"type": "integer", "minimum": 0, "maximum": 64},
+                        "path": {"type": "string", "maxLength": 400},
+                        "start_line": {"type": "integer", "minimum": 1},
+                        "end_line": {"type": "integer", "minimum": 1},
+                        "quote": {"type": "string", "maxLength": 400},
+                    },
+                },
+            }
+        },
+    },
     "claims": {
         "type": "object",
         "additionalProperties": False,

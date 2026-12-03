@@ -52,7 +52,8 @@ class EmptyAnswerTest(unittest.TestCase):
         }
         feedback = session.record("")
         self.assertEqual(feedback["assessment"], "No answer was given.")
-        self.assertIsNone(feedback["follow_up"])
+        self.assertIsInstance(feedback["follow_up"], str)
+        self.assertTrue(feedback["follow_up"].strip())
         self.assertEqual(feedback["evidence"], [])
         self.assertEqual(
             {name: session.belief.posterior(name) for name in session.belief.project_names},

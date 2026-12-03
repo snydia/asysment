@@ -119,7 +119,10 @@ class SuggestAndRecordTest(unittest.TestCase):
         session.suggest()
         feedback = session.record("   ")
         self.assertEqual(feedback["assessment"], "No answer was given.")
-        self.assertIsNone(feedback["follow_up"])
+        # M6: an empty answer still gets a concrete follow-up.  Only a passing
+        # answer is allowed to carry a null follow-up.
+        self.assertIsInstance(feedback["follow_up"], str)
+        self.assertTrue(feedback["follow_up"].strip())
         self.assertEqual(feedback["evidence"], [])
 
     def test_record_non_empty_answer_quotes_the_raw_answer(self):
@@ -127,7 +130,15 @@ class SuggestAndRecordTest(unittest.TestCase):
         session.suggest()
         answer = " ".join("word%d" % index for index in range(20))
         feedback = session.record(answer)
-        self.assertIsNone(feedback["follow_up"])
+        # M6: a vague answer keeps a code-anchored follow-up that names the
+        # anchored path and line range; only a passing answer may be null.
+        anchor = session.turns[-1].anchor
+        self.assertIsInstance(feedback["follow_up"], str)
+        self.assertIn(anchor["path"], feedback["follow_up"])
+        self.assertIn(
+            "lines %d-%d" % (anchor["start_line"], anchor["end_line"]),
+            feedback["follow_up"],
+        )
         self.assertEqual(len(feedback["evidence"]), 1)
         item = feedback["evidence"][0]
         self.assertEqual(item["type"], "answer")
@@ -141,7 +152,7 @@ class SuggestAndRecordTest(unittest.TestCase):
         session = Session()
         self.assertIsNone(session.suggest()["question"])
         self.assertEqual(session.asked("anything"), {})
-        self.assertEqual(session.record("an answer")["follow_up"], None)
+        self.assertTrue(session.record("an answer")["follow_up"])
         self.assertEqual(set(session.notes()), {"verified", "contradicted", "unclear"})
         self.assertEqual(session.report()["verdict"], "Inconclusive")
         self.assertEqual(session.rank("jd", [])["ranking"], [])
@@ -479,7 +490,7 @@ class StdioMainTest(unittest.TestCase):
         self.assertEqual(instance.report()["verdict"], "Inconclusive")
         self.assertEqual(instance.rank("jd", [])["ranking"], [])
         self.assertIsNone(instance.suggest()["question"])
-        self.assertIsNone(instance.record("")["follow_up"])
+        self.assertTrue(instance.record("")["follow_up"])
 
 
 class ProjectLinkingTest(unittest.TestCase):

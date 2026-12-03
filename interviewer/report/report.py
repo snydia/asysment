@@ -7,7 +7,7 @@ caller passes the result through ``verify_reply`` before returning it.
 """
 
 from ..evidence.verify import verify_reply
-from ..heuristics import Features, constant_value, evaluate, to_report
+from ..heuristics import Features, constant_value, report_rows
 from ..util.text import normalize_ws
 from .jobfit import job_fit
 from .skills import SKILL_AREAS, skill_levels
@@ -57,7 +57,7 @@ def _heuristics(state):
         features = state._features()
     except Exception:
         features = Features()
-    rows = to_report(evaluate(features))
+    rows = report_rows(features)
     belief = getattr(state, "belief", None)
     high = float(constant_value("verdict_high", 0.85))
     low = float(constant_value("verdict_low", 0.15))
