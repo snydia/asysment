@@ -255,3 +255,57 @@ class GitRepo(object):
         if code != 0:
             return None
         return full
+
+    def patch(self, sha, path=None, *, context=0):
+        """Return the unified diff of one commit, optionally for one path.
+
+        Runs through the same hardening as every other git call and returns
+        an empty string on any failure, so callers never need a try block.
+        """
+        if not sha:
+            return ""
+        sha = str(sha)
+        if sha.startswith("-"):
+            # A revision can never begin with a dash, so this is option
+            # injection rather than a commit id.
+            return ""
+        args = ["show", "--format=", "--unified=%d" % max(0, int(context))]
+        # ``--end-of-options`` keeps the sha from being parsed as a flag on
+        # the git versions that support it; older versions still reject the
+        # dash-prefixed sha above.
+        args.extend(["--end-of-options", sha])
+        if path:
+            args.extend(["--", path])
+        code, out = self._run(args)
+        if code != 0:
+            return ""
+        return out.decode("utf-8", "replace")
+
+    def blame_range(self, path, start_line, end_line):
+        """Return ``[(sha, author_email), ...]`` for one inclusive line range."""
+        try:
+            start = max(1, int(start_line))
+            end = max(start, int(end_line))
+        except (TypeError, ValueError):
+            return []
+        code, out = self._run(
+            ["blame", "--line-porcelain", "-L", "%d,%d" % (start, end), "main", "--", path]
+        )
+        if code != 0:
+            return []
+        rows = []
+        sha = ""
+        email = ""
+        for line in out.decode("utf-8", "replace").splitlines():
+            if line.startswith("\t"):
+                rows.append((sha, email))
+                continue
+            parts = line.split(" ")
+            if len(parts) >= 3 and len(parts[0]) == 40 and all(
+                character in "0123456789abcdef" for character in parts[0]
+            ):
+                sha = parts[0]
+                continue
+            if line.startswith("author-mail "):
+                email = line[len("author-mail "):].strip().strip("<>")
+        return rows

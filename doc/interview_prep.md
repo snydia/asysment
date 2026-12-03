@@ -1,4 +1,4 @@
-# Milestone 6 Interview Prep
+# Interview Prep: Milestones 6–7
 
 ## 60-second walkthrough
 
@@ -27,6 +27,32 @@ M6b fixes seven places where evidence or feedback could mislead a user. Each fix
 1. **Why does a linked SQL question no longer prove SQL job fit?** `interviewer/report/requirement_evidence.py` is shared by question attachment and `report/jobfit.py`. Its rule requires a distinctive term in the verbatim answer or technology evidence in a resolved code/commit anchor. The trade-off is more nulls and fewer false positives: candidate_01's SQL and relational rows are null, while a real `sqlite3` anchor still supports level 2.
 2. **How can a model help claim verification without inventing evidence?** `interviewer/brief/claim_checks.py` runs deterministic checks first and makes at most one bounded batched upgrade pass. A model proposal can only move an eligible claim from `unverifiable` to `verified`; Python checks the indexed path, line bounds and quote against committed source. It cannot mark claims contradicted, and performance/test-coverage claims are excluded. In the reported sample, verification moves from 9/48 to 33/48, and candidate_01 from 3/8 to 8/8, with no contradictions.
 3. **What exactly does the T4 determinism gate prove, and what does it not prove?** `scripts/t4_smoke_gate.py` resets and reseeds before both greedy calls, disables thinking, compares text and token IDs, then measures full versus incremental evaluation and compares their greedy next-token IDs before exposing a reuse ratio. It tolerates fp16 logit drift but rejects mismatches, missing logits, and all-zero rows. `interviewer/llm/runtime.py` also resets state before generation while retaining the runtime cache. Fake-model tests cover the decision rule; the updated gate still needs a live T4 run to prove current T4 behavior.
+
+## Milestone 7 walkthrough
+
+**R1: code surprisal.** The interviewer now looks for committed source spans that stand out from the rest of the repository. A deterministic CPU score combines identifier rarity with a small set of unusual code patterns, then anchors questions to those exact lines. If an already loaded local model is available, it can rescore the selected spans by token surprisal; a fixed, whole-token mutation asks what one small change would do. The model pass is bounded and falls back to the structural ranking, so template mode stays deterministic.
+
+**R2: de-stylised propositions.** The grader first removes filler and meta-question wording from a canonical copy, then splits substantial clauses into small technical claims. It still keeps a whitespace-normalized quote from the candidate's actual answer for each claim. A claim without a quote inside the answer cannot pass the proposition gate; some evolution and debugging claims also need token overlap with the anchored commit patch. Style does not earn points, and a failed commit check removes a claim without inventing a contradiction.
+
+**R3: three hypotheses and active falsification.** The belief state keeps the existing probability of authorship, then divides the remaining probability between a reader and an AI-assisted author. Ordinary answers update that split using registered likelihoods; repository-specific quirk questions can separate the two cases more strongly. The policy scores expected information gain and can stop an `ai_only` interview when every remaining answer to every eligible question would leave all already-decided repository verdicts unchanged.
+
+## Milestone 7 interviewer Q&A
+
+1. **Why use surprisal instead of code complexity?** Complexity can describe size or nesting, but it does not say whether a span is unusual in this repository. R1 combines identifier rarity with a short list of structural signals, then asks about the actual committed code. A high score is a way to choose a question, not proof that the code is wrong or that a candidate wrote it.
+
+2. **Why make mutation probes deterministic and small?** The probe uses the first present substitution from a fixed list and checks whole-token boundaries, so `0` does not match inside `10`. This gives the candidate one concrete counterfactual to explain, rather than an open-ended generated puzzle. If no substitution applies, the question asks for the anchored line's behavior.
+
+3. **Why de-style before applying the rubric?** Fillers and meta-question frames can make an answer longer without adding technical evidence. R2 creates canonical propositions after removing those phrases, but keeps a quote from the original answer so the grade can still be checked. A style-invariance test can compare the same technical explanation in nervous and polished wording.
+
+4. **What stops a candidate from repeating the question's key terms to get credit?** Key matches still need a quote that occurs in the answer. When a quote is inside a recognized meta/question frame, that clause needs at least two concrete technical tokens beyond the key terms and frame words. This blocks simple echoing, but it does not prove that a quoted statement is correct.
+
+5. **How is a three-way posterior different from one authorship score?** The existing scalar still controls `P(author)`. R3 stores a normalized reader/AI-assisted split of the remaining mass, so the report can distinguish those explanations without changing the author threshold. Ordinary turns use close non-author likelihoods; quirk probes use separate registered rows.
+
+6. **What does the quirk EIG correction actually add?** The ordinary authorship score remains on the existing two-way scale. For a quirk question, policy adds `max(0, IG_3way - IG_2way)`, where the second term merges reader and AI-assisted likelihoods using their current shares. The added term rewards only the extra information about which non-author hypothesis better fits the answer.
+
+7. **Why can value of information stop an interview early?** After at least four questions, `ai_only` first requires every repository to be outside the inconclusive band. It then simulates pass, partial and fail for each eligible remaining repository question. If none changes any decided author/not-author label, another answer cannot change that decision under the registered model, so the policy may stop.
+
+8. **What can the system still not prove?** A rare span, a failed quirk probe, or a commit-token overlap cannot prove authorship or identify AI use; the likelihoods are declared heuristics, not a calibrated population model. The CPU/template suite and harness checks do not establish GPU behavior, and no GPU was available on this host. Fake-logit tests check arithmetic, not live model latency or GPU reliability.
 
 ## End-to-end presentation notes
 
@@ -90,6 +116,8 @@ The 45 tests in `tests/red_team/` exercise repository injection across Python, J
 ### Measurement boundary
 
 The recorded M5 test run passed 422 tests with zero warnings: 348 unit tests, 45 red-team tests and 29 bonus tests. Local performance numbers above are CPU/template measurements. The separately supplied Kaggle T4 baseline used Qwen3-8B Q4_K_M with `llama-cpp-python==0.4.9+cu130`: load 2.066 s, prefill 938.9 tok/s, decode 34.07 tok/s and peak VRAM 7.065 GiB passed their gates. In that same baseline, `identical_greedy` was 0/1 (failed) and `prefix_reuse_ratio` was 1.009 against a ≤0.5 target (failed). The sampler/reseed and cache/model-reuse changes target those failures, but both gates remain un-remeasured on T4. Current GPU offload, current GGUF latency, current T4 memory behavior and the notebook's T4 runtime are deliberately unverified.
+
+For M7, the evidence reported here is limited to the template/CPU test suite and harness checks. The host had no GPU, so the llama surprisal path was not measured live; injected-logit tests verify its arithmetic only. No GPU latency, VRAM, calibration, or authorship-accuracy result is claimed.
 
 ### Trade-offs to defend
 
