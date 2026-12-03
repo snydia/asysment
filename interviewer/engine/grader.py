@@ -9,6 +9,12 @@ import re
 
 from ..heuristics import constant_value
 from ..ingest.sanitize import sanitize
+from ..util.text import (
+    complete_sentences,
+    is_boilerplate,
+    is_placeholder_answer,
+    normalize_ws,
+)
 from . import belief as belief_module
 
 _CONSISTENCY = ("consistent", "contradicts_code", "unsupported", "not_applicable")
@@ -80,18 +86,69 @@ def _key_tokens(answer_key):
     result = []
     for token in answer_key or ():
         lowered = str(token).casefold()
-        if len(lowered) >= _MIN_KEY_CHARS and lowered not in result:
-            result.append(lowered)
+        if len(lowered) < _MIN_KEY_CHARS or lowered in result:
+            continue
+        if is_boilerplate(lowered):
+            continue
+        result.append(lowered)
     return result
 
 
-def _matched_count(answer, answer_key):
-    lowered = (answer or "").casefold()
-    matched = 0
+def _token_pattern(token):
+    pieces = [re.escape(piece) for piece in str(token).split()]
+    return re.compile(
+        r"(?<![A-Za-z0-9_])" + r"\s+".join(pieces) + r"(?![A-Za-z0-9_])",
+        re.IGNORECASE,
+    )
+
+
+def _match_quote(answer, token):
+    """The verbatim sentence of ``answer`` that carries ``token``, or ``""``.
+
+    The quote is capped at ``grader_quote_max_words``; the cap keeps a verbatim
+    whitespace-normalized prefix, so an answer that never ends in a full stop
+    still yields a short, checkable span instead of the whole answer.
+    """
+    pattern = _token_pattern(token)
+    normalized = normalize_ws(answer or "")
+    if not normalized:
+        return ""
+    # Split on sentence boundaries but keep a final fragment without closing
+    # punctuation, so an answer that never ends in a full stop still yields a
+    # verbatim span instead of silently losing credit.
+    for sentence in re.split(r"(?<=[.!?])\s+", normalized):
+        if not sentence:
+            continue
+        if pattern.search(sentence) and sentence in normalized:
+            words = sentence.split(" ")
+            if len(words) > _QUOTE_WORDS:
+                return " ".join(words[:_QUOTE_WORDS])
+            return sentence
+    return ""
+
+
+def matched_key_points(answer, answer_key):
+    """The deterministic span gate: every credited key carries a verbatim quote.
+
+    A placeholder answer, or any match whose quote is not a verbatim substring
+    of the answer, is rejected.  The model pass can never add to this list.
+    """
+    answer = answer or ""
+    if not answer.strip() or is_placeholder_answer(answer):
+        return []
+    points = []
     for token in _key_tokens(answer_key):
-        if token in lowered:
-            matched += 1
-    return min(matched, len(_key_tokens(answer_key)))
+        quote = _match_quote(answer, token)
+        if not quote:
+            continue
+        entry = {"key": token, "answer_quote": quote}
+        if entry not in points:
+            points.append(entry)
+    return points
+
+
+def _matched_count(answer, answer_key):
+    return len(matched_key_points(answer, answer_key))
 
 
 def _is_whole_project_denial(sentence):
@@ -132,8 +189,9 @@ def _signal_sentences(answer, answer_key):
         sentence = _one_line(sentence)
         if not sentence:
             continue
-        lowered = sentence.casefold()
-        if _is_whole_project_denial(sentence) or any(token in lowered for token in tokens):
+        if _is_whole_project_denial(sentence) or any(
+            _token_pattern(token).search(sentence) for token in tokens
+        ):
             if sentence not in result:
                 result.append(sentence)
     return result
@@ -176,7 +234,9 @@ def template_grade(turn, answer, flags=()):
     """Return the deterministic template grade for one answer."""
     answer = answer or ""
     words = _words(answer)
-    matched = _matched_count(answer, getattr(turn, "answer_key", ()))
+    points = matched_key_points(answer, getattr(turn, "answer_key", ()))
+    matched = len(points)
+    placeholder = bool(answer.strip()) and is_placeholder_answer(answer)
     disclosure = _self_disclosure(answer)
     target = _as_int(getattr(turn, "target_level", 2), 2)
     level = _level_for(matched, len(words), target)
@@ -193,6 +253,8 @@ def template_grade(turn, answer, flags=()):
     )
     if not answer.strip():
         rationale = "No answer was given."
+    elif placeholder:
+        rationale = "The answer looked like a placeholder, so no code key point was credited."
     elif matched == 0:
         rationale = "No code key point matched the answer."
     grade = {
@@ -203,8 +265,9 @@ def template_grade(turn, answer, flags=()):
         "consistency": consistency,
         "self_disclosure": disclosure,
         "matched_keys": matched,
+        "matched_key_points": points,
         "quotes": _quotes(answer, getattr(turn, "answer_key", ())),
-        "rationale": _one_line(" ".join(_words(rationale)[:_RATIONALE_WORDS])),
+        "rationale": complete_sentences(" ".join(_words(rationale)[:_RATIONALE_WORDS])),
         "answer_words": len(words),
         "anchor": getattr(turn, "anchor", None),
         "requirement_ids": tuple(getattr(turn, "requirement_ids", ()) or ()),
@@ -234,7 +297,21 @@ def _payload(turn, answer, flags):
     }
 
 
-def _merge(model, template, dossier, key_count):
+def _verbatim_quote(quote, answer):
+    """True when ``quote`` occurs verbatim in ``answer`` after normalisation.
+
+    The same whitespace-normalized test ``store.answer`` applies, so a quote the
+    model invents can never reach the stored feedback evidence.
+    """
+    if not isinstance(quote, str) or not isinstance(answer, str):
+        return False
+    normalized_quote = _one_line(quote)
+    if not normalized_quote:
+        return False
+    return normalized_quote in _one_line(answer)
+
+
+def _merge(model, template, dossier, key_count, answer=None):
     """Validate the model labels field by field; invalid fields fall back."""
     if not isinstance(model, dict):
         return template
@@ -243,21 +320,25 @@ def _merge(model, template, dossier, key_count):
     # model may only label the answer, never re-anchor it to another project.
     target = _as_int(template.get("target_level"), 1)
     result["target_level"] = max(1, min(4, target))
-    # The model may not invent credit: recompute the deterministic key count
-    # and never accept a higher value than the template grader found.
-    matched = _as_int(model.get("matched_keys"), None)
-    deterministic_matched = _as_int(template.get("matched_keys"))
-    if matched is not None and 0 <= matched <= key_count:
-        result["matched_keys"] = min(matched, deterministic_matched)
+    # The model may not invent credit: the deterministic key count and its
+    # verbatim points always stand, so a model value can never raise the count
+    # and a model-lowered count can never leave the two fields inconsistent.
+    deterministic_matched = max(0, _as_int(template.get("matched_keys")))
+    result["matched_keys"] = deterministic_matched
+    result["matched_key_points"] = list(template.get("matched_key_points") or ())
+    # The shown level is capped one step above the template level, and a zero
+    # deterministic match or a placeholder answer can never be raised at all.
+    template_level = _as_int(template.get("level_shown"))
+    placeholder = bool(isinstance(answer, str) and answer.strip() and is_placeholder_answer(answer))
+    if deterministic_matched == 0 or placeholder:
+        cap = 0
     else:
-        result["matched_keys"] = deterministic_matched
-    # Likewise the shown level is capped one step above the template level.
+        cap = min(4, template_level + 1)
     level = _as_int(model.get("level_shown"), None)
-    cap = min(4, _as_int(template.get("level_shown")) + 1)
     if level is not None and 0 <= level <= 4:
         result["level_shown"] = min(level, cap)
     else:
-        result["level_shown"] = _as_int(template.get("level_shown"))
+        result["level_shown"] = min(template_level, cap)
     consistency = model.get("consistency")
     deterministic_consistency = template.get("consistency")
     if deterministic_consistency == "contradicts_code":
@@ -281,13 +362,24 @@ def _merge(model, template, dossier, key_count):
     if isinstance(quotes, list) and len(quotes) <= _MAX_QUOTES:
         cleaned = []
         for quote in quotes:
-            if isinstance(quote, str) and quote.strip() and len(_words(quote)) <= _QUOTE_WORDS:
-                cleaned.append(_one_line(quote))
+            if not isinstance(quote, str) or not quote.strip():
+                continue
+            if len(_words(quote)) > _QUOTE_WORDS:
+                continue
+            # A model quote is feedback evidence only when it is verbatim in
+            # the raw answer; ``store.answer`` would reject an invented span.
+            if not _verbatim_quote(quote, answer):
+                continue
+            one_line = _one_line(quote)
+            if one_line and one_line not in cleaned:
+                cleaned.append(one_line)
         if cleaned:
             result["quotes"] = cleaned
     rationale = model.get("rationale")
     if isinstance(rationale, str) and rationale.strip():
-        result["rationale"] = _one_line(" ".join(_words(rationale)[:_RATIONALE_WORDS]))
+        result["rationale"] = complete_sentences(
+            " ".join(_words(rationale)[:_RATIONALE_WORDS])
+        )
     result["outcome"] = belief_module.outcome(result)
     return result
 
@@ -313,6 +405,7 @@ def grade(turn, dossier, llm=None, deadline=None):
         template,
         dossier,
         len(_key_tokens(getattr(turn, "answer_key", ()))),
+        raw,
     )
     # Quotes must be verbatim substrings of the raw answer (normalized).
     quotes = []

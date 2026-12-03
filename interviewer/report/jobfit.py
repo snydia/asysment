@@ -2,10 +2,14 @@
 
 Entries keep their JD order and their ``job_description`` quote even when the
 level is null.  A level appears only when a graded turn linked to the
-requirement has a ``code``/``commit`` anchor and a verbatim answer quote.
+requirement has a ``code``/``commit`` anchor, a verbatim answer quote, and
+genuine substantiation of that requirement's own technology.  The
+substantiation rules live in :mod:`requirement_evidence` and are shared with
+the question bank, so attachment and evidence cannot drift apart.
 """
 
 from ._evidence import effective_level, graded_grade, turn_evidence
+from .requirement_evidence import anchor_items, facts_by_repo, requirement_proven
 
 
 def _requirement_ids(turn):
@@ -33,9 +37,11 @@ def _job_description_evidence(store, quote):
 
 def job_fit(requirements, state, facts=None):
     """Return one job-fit entry per requirement, in JD order."""
-    del facts  # the facts map is not needed: levels come from the turns
     turns = list(getattr(state, "turns", ()) or ())
     store = getattr(state, "store", None)
+    by_repo = facts if isinstance(facts, dict) else facts_by_repo(
+        getattr(state, "projects", ()) or ()
+    )
     rows = []
     for requirement in requirements or ():
         requirement_id = getattr(requirement, "id", "")
@@ -54,6 +60,14 @@ def job_fit(requirements, state, facts=None):
                 continue
             evidence, anchor, answer = turn_evidence(store, turn)
             if anchor is None or answer is None:
+                continue
+            answer_quote = answer.get("quote") if isinstance(answer, dict) else ""
+            proven, _explanation = requirement_proven(
+                requirement,
+                answer_quote,
+                anchor_items(store, anchor, by_repo),
+            )
+            if not proven:
                 continue
             if best_level is None or level > best_level:
                 best_level = level

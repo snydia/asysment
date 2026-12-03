@@ -68,3 +68,163 @@ def find_quote(raw, quote):
     if match is None:
         return None
     return Span(match.start(), match.end())
+
+
+# -- answer-key, placeholder and sentence helpers -------------------------
+
+# Language boilerplate never proves that an answer is about the anchored code.
+# Domain words (``jsonl``, ``append``, ``markdown``) are deliberately absent.
+BOILERPLATE_TOKENS = frozenset(
+    (
+        "import",
+        "from",
+        "datetime",
+        "self",
+        "return",
+        "print",
+        "os",
+        "sys",
+        "def",
+        "class",
+        "json",
+        "str",
+        "int",
+        "list",
+        "dict",
+        "none",
+        "true",
+        "false",
+        "if",
+        "else",
+        "elif",
+        "for",
+        "while",
+        "try",
+        "except",
+        "finally",
+        "with",
+        "as",
+        "in",
+        "is",
+        "not",
+        "and",
+        "or",
+        "open",
+        "lambda",
+        "yield",
+        "pass",
+        "raise",
+        "async",
+        "await",
+        "main",
+        "init",
+        "name",
+        "args",
+        "kwargs",
+        "len",
+        "range",
+        "value",
+        "object",
+        "type",
+    )
+)
+
+_FILE_SUFFIXES = frozenset(
+    (
+        "py",
+        "pyc",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs",
+        "ts",
+        "tsx",
+        "java",
+        "c",
+        "h",
+        "cc",
+        "cpp",
+        "hpp",
+        "go",
+        "rs",
+        "json",
+        "md",
+        "rst",
+        "txt",
+        "toml",
+        "cfg",
+        "ini",
+        "lock",
+        "html",
+        "css",
+        "yml",
+        "yaml",
+        "xml",
+    )
+)
+
+_PLACEHOLDER = re.compile(
+    # Starter-kit placeholder phrasing only.  A bare ``placeholder`` is a real
+    # technical noun (SQL parameter placeholders, the HTML placeholder
+    # attribute), so it must not erase an answer's credit.
+    r"(?:\bplaceholder[ \t]+(?:answer|text|response|here|goes[ \t]+here)\b"
+    r"|\b(?:your|insert|write|type)[ \t]+answer[ \t]+here\b"
+    r"|\breplace\s+this\s+with\b"
+    r"|\blorem\s+ipsum\b"
+    r"|<answer>"
+    r"|\bxxx+\b)",
+    re.IGNORECASE,
+)
+
+
+def is_boilerplate(token):
+    """True for a language keyword, a ubiquitous module name or a file token."""
+    if not isinstance(token, str):
+        return True
+    lowered = token.strip().casefold()
+    if not lowered:
+        return True
+    if lowered in BOILERPLATE_TOKENS:
+        return True
+    # A path or a file name is never a distinctive answer key.
+    if "/" in token or "\\" in token:
+        return True
+    base = lowered.rsplit(".", 1)
+    if len(base) == 2 and base[1] in _FILE_SUFFIXES:
+        return True
+    if lowered.endswith("__"):
+        return True
+    return False
+
+
+def is_placeholder_answer(answer):
+    """True when the answer is the starter kit's placeholder, not a real answer."""
+    if not isinstance(answer, str):
+        return False
+    return _PLACEHOLDER.search(normalize_ws(answer)) is not None
+
+
+_TERMINAL = ".!?"
+_SENTENCE = re.compile(r"[^.!?]+[.!?]+(?=\s|$)")
+
+
+def complete_sentences(text, fallback=12):
+    """Return one line whose last character is a sentence boundary.
+
+    A dangling tail such as ``... self-disclosure. The`` is dropped instead of
+    being shown to an interviewer.  When no sentence is complete, the first
+    ``fallback`` words are closed with a full stop so the text still ends on a
+    boundary and is never cut inside a sentence.
+    """
+    value = normalize_ws(text)
+    if not value:
+        return ""
+    if value[-1] in _TERMINAL:
+        return value
+    sentences = [match.group(0).strip() for match in _SENTENCE.finditer(value)]
+    if sentences:
+        return normalize_ws(" ".join(sentences))
+    words = value.split(" ")
+    if fallback and len(words) > fallback:
+        words = words[:fallback]
+    return normalize_ws(" ".join(words).rstrip(" ,;:") + ".")

@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from ..evidence.model import Claim, Evidence
 from ..heuristics import constant_value
 from ..util.text import normalize_ws
+from .claim_checks import check_claim as deep_check_claim
+from .claim_checks import llm_upgrade_claims
 
 _BULLET_PREFIX = re.compile(r"^[-*\u2022][ \t]+")
 _COUNT = re.compile(r"(?<![0-9A-Za-z_+#])\d+(?:,\d{3})*")
@@ -192,12 +194,17 @@ def classify_claim(text):
     return "feature"
 
 
-def extract_claims(project, facts=None):
+def extract_claims(project, facts=None, llm=None, deadline=None):
     """Return the claims of one resume project in resume order.
 
     ``facts`` is optional: calling with only the project (as ``doc/roadmap.md``
     documents) still extracts and types every claim, leaving them unverifiable
     because no programmatic check can run without repository facts.
+
+    ``llm`` and ``deadline`` are optional too.  In ``llama`` mode the model gets
+    one bounded batch per project to propose a resolving span for a claim the
+    deterministic checks could not verify.  It can only raise a claim to
+    ``verified``; template and mock backends never call it.
     """
     result = []
     for bullet in project.bullets:
@@ -219,7 +226,7 @@ def extract_claims(project, facts=None):
                 evidence=(Evidence(kind="resume", quote=resume_quote),),
             )
             result.append(verify_claim(claim, facts))
-    return result
+    return list(llm_upgrade_claims(tuple(result), facts, llm, deadline))
 
 
 def _stated_count(text):
@@ -318,7 +325,7 @@ def _contradicted(claim, evidence, check):
     )
 
 
-def verify_claim(claim, facts):
+def _verify_core(claim, facts):
     """Apply the programmatic checks of DESIGN section 4.6."""
     if not isinstance(facts, dict) or not facts:
         return claim
@@ -391,3 +398,17 @@ def verify_claim(claim, facts):
             check="technology " + ",".join(named),
         )
     return claim
+
+
+def verify_claim(claim, facts):
+    """Apply the core checks, then the deep deterministic retrieval.
+
+    The deep checker can only raise an unverifiable claim to ``verified`` and
+    only from a resolving span.  When it cannot fully check a claim the claim
+    is returned unchanged, so an unchecked absence is never contradicted.
+    """
+    updated = _verify_core(claim, facts)
+    if updated.status != "unverifiable":
+        return updated
+    deep = deep_check_claim(updated, facts)
+    return deep if deep is not None else updated

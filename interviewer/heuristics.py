@@ -491,6 +491,12 @@ CONSTANTS = (
     ),
     _add("Notes unclear cap", "notes_unclear_cap", 40, "DESIGN section 5.5 note limits"),
     _add(
+        "Notes claim cap",
+        "notes_claim_cap",
+        6,
+        "DESIGN section 5.5: a live interviewer sees the decision-bearing claims only",
+    ),
+    _add(
         "Notes manipulation cap",
         "notes_manipulation_cap",
         40,
@@ -520,9 +526,105 @@ CONSTANTS = (
         3,
         "DESIGN section 5.2: code-level answer key identifiers",
     ),
+    # --- Milestone 6: bounded deep claim checks ----------------------------
+    _add(
+        "Claim checks max claims",
+        "claim_check_max_claims",
+        8,
+        "Milestone 6: one batched model call covers at most eight unverified claims",
+    ),
+    _add(
+        "Claim checks max spans per claim",
+        "claim_check_max_spans",
+        3,
+        "Milestone 6: a claim prompt gets at most three candidate spans",
+    ),
+    _add(
+        "Claim check span lines",
+        "claim_check_span_lines",
+        6,
+        "Milestone 6: a candidate or model span covers at most six lines",
+    ),
+    _add(
+        "Claim check prompt characters",
+        "claim_check_max_chars",
+        6000,
+        "Milestone 6: cap the claim-check prompt so one project stays bounded",
+    ),
+    _add(
+        "Claim check minimum quote characters",
+        "claim_check_min_quote_chars",
+        8,
+        "Milestone 6: a model quote must be long enough to be meaningful",
+    ),
+    _add(
+        "Claim check max claim characters",
+        "claim_check_max_claim_chars",
+        300,
+        "Milestone 6: cap the claim text inside the bounded model payload",
+    ),
+    # --- Milestone 6: file-ranking weights and evidence scan caps -----------
+    _add(
+        "Centrality importer weight",
+        "centrality_importer_weight",
+        2.0,
+        "DESIGN section 6.4: a file imported by another file ranks higher",
+    ),
+    _add(
+        "Centrality test importer weight",
+        "centrality_test_importer_weight",
+        1.0,
+        "DESIGN section 6.4: a test importing a file is weaker evidence than code",
+    ),
+    _add(
+        "Centrality branch weight",
+        "centrality_branch_weight",
+        0.6,
+        "DESIGN section 6.4: branch density in the file body",
+    ),
+    _add(
+        "Centrality churn weight",
+        "centrality_churn_weight",
+        0.8,
+        "DESIGN section 6.4: commits that touched the file",
+    ),
+    _add(
+        "Centrality line weight",
+        "centrality_line_weight",
+        0.05,
+        "DESIGN section 6.4: file size, deliberately weak",
+    ),
+    _add(
+        "Centrality demotion penalty",
+        "centrality_demotion",
+        6.0,
+        "DESIGN section 6.4: examples, scripts, tests, docs and generated files",
+    ),
+    _add(
+        "Centrality read limit",
+        "centrality_read_limit",
+        80,
+        "DESIGN section 6.4: at most this many files are read for branch density",
+    ),
+    _add(
+        "Requirement evidence scan limit",
+        "requirement_evidence_scan_limit",
+        25,
+        "DESIGN section 6.3: at most this many core files are read for job fit",
+    ),
 )
 
 ALL = tuple(sorted(REGISTRY + CONSTANTS, key=lambda heuristic: heuristic.key))
+
+# The report keeps only decision-bearing heuristics: the observed registry rows
+# and the three rank ownership weights that the ranking key uses.  Formatting
+# and cap constants stay registered (and readable through ``constant_value``)
+# but are not printed in the report table.
+REPORT_CONSTANT_KEYS = (
+    "rank_ownership_author",
+    "rank_ownership_inconclusive",
+    "rank_ownership_not_author",
+)
 
 
 def constant_value(key, default=None):
@@ -533,10 +635,10 @@ def constant_value(key, default=None):
     return default
 
 
-def evaluate(features):
-    """Evaluate every registry entry; a missing value becomes ``n/a`` in the report."""
+def evaluate(features, entries=None):
+    """Evaluate the registry entries; a missing value becomes ``n/a`` in the report."""
     results = []
-    for heuristic in ALL:
+    for heuristic in entries if entries is not None else ALL:
         try:
             value = heuristic.compute(features)
         except Exception:
@@ -556,3 +658,11 @@ def evaluate(features):
 
 def to_report(results):
     return [result.to_json() for result in results]
+
+
+def report_rows(features):
+    """The decision-bearing heuristic rows for ``report.heuristics``."""
+    entries = list(REGISTRY) + [
+        heuristic for heuristic in CONSTANTS if heuristic.key in REPORT_CONSTANT_KEYS
+    ]
+    return to_report(evaluate(features, entries))

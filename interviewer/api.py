@@ -10,6 +10,8 @@ from dataclasses import replace
 
 from . import config
 from .analysis.ast_index import index_repo
+from .analysis.centrality import analyse as analyse_files
+from .analysis.centrality import representative_by_language
 from .analysis.detectors import detect
 from .analysis.forensics import analyze_history
 from .analysis.gitrepo import GitRepo
@@ -21,6 +23,7 @@ from .evidence.model import Evidence, Project
 from .evidence.store import EvidenceError, EvidenceStore
 from .evidence.verify import verify_reply
 from .engine import belief as engine_belief
+from .engine import followups as engine_followups
 from .engine import grader as engine_grader
 from .engine import notes as engine_notes
 from .engine import policy as engine_policy
@@ -28,12 +31,13 @@ from .engine import questions as engine_questions
 from .engine.policy import follow_up_for
 from .engine.state import InterviewState, QuestionCandidate, TurnRecord
 from .heuristics import ALL as HEURISTICS
-from .heuristics import Features, constant_value, evaluate, to_report
+from .heuristics import Features, constant_value, report_rows
 from .ingest.build import load_build
 from .ingest.jd import load_jd, requirements
 from .ingest.resume import load_resume, split_projects
 from .ingest.sanitize import sanitize
 from .util.deadline import Deadline
+from .util.text import complete_sentences
 
 _SOURCE_SUFFIXES = (
     ".py",
@@ -605,7 +609,14 @@ class Session(object):
             except Exception as exc:
                 config.log("analysis of %s failed (%s)" % (repo, exc))
         facts = tuple(detect(index)) if index is not None else ()
-        claims = tuple(extract_claims(resume_project, facts_map))
+        claims = tuple(
+            extract_claims(
+                resume_project,
+                facts_map,
+                llm=self._llm,
+                deadline=deadline,
+            )
+        )
         return Project(
             name=resume_project.name,
             repo=repo,
@@ -662,6 +673,20 @@ class Session(object):
         )
 
     def _facts_map(self, repo, git, index, build, history):
+        text_cache = {}
+
+        def code_reader(_repo, path):
+            """Committed text of one file, or ``""``; reused by later tasks."""
+            if path not in text_cache:
+                try:
+                    data = git.show(path)
+                except Exception:
+                    data = None
+                text_cache[path] = (
+                    data.decode("utf-8", "replace") if isinstance(data, bytes) else ""
+                )
+            return text_cache[path]
+
         file_lines = {}
         for path in index.files:
             count = git.line_count(path)
@@ -671,25 +696,36 @@ class Session(object):
         imports = [item.module for item in index.imports]
         artifacts = detect(index)
         build_files = [item.path for item in artifacts if item.kind == "build_files"]
-        language_file = {}
-        for path in index.files:
-            lowered = path.lower()
-            for suffix, name in (
-                (".py", "python"),
-                (".js", "javascript"),
-                (".jsx", "javascript"),
-                (".ts", "typescript"),
-                (".tsx", "typescript"),
-                (".java", "java"),
-                (".c", "c"),
-                (".h", "c"),
-                (".cc", "cpp"),
-                (".cpp", "cpp"),
-                (".hpp", "cpp"),
-            ):
-                if lowered.endswith(suffix):
-                    language_file.setdefault(name, path)
-                    break
+        churn = {}
+        try:
+            for changes in (git.numstat() or {}).values():
+                for entry in changes or ():
+                    if entry and entry[0]:
+                        churn[entry[0]] = churn.get(entry[0], 0) + 1
+        except Exception:
+            churn = {}
+        # Core files first: importers, tests, branch density and churn, with
+        # demos/tests/docs pushed to the end.  The same rank drives the
+        # representative file and the question bank, so the two never disagree.
+        ranked_files, file_stats = analyse_files(
+            index.files,
+            file_lines=file_lines,
+            imports=index.imports,
+            test_files=[test.path for test in index.tests],
+            churn=churn,
+            read=lambda path: code_reader(repo, path),
+        )
+        language_file = representative_by_language(
+            ranked_files,
+            (
+                ("python", (".py",)),
+                ("javascript", (".js", ".jsx")),
+                ("typescript", (".ts", ".tsx")),
+                ("java", (".java",)),
+                ("c", (".c", ".h")),
+                ("cpp", (".cc", ".cpp", ".hpp")),
+            ),
+        )
         facts = {
             "repo": repo,
             "file_lines": file_lines,
@@ -710,6 +746,10 @@ class Session(object):
             "imports": imports,
             "build_files": build_files,
             "language_file": language_file,
+            "ranked_files": list(ranked_files),
+            "file_stats": file_stats,
+            "index": index,
+            "code_reader": code_reader,
             "build_status": build.status if build else "unknown",
             "build_evidence": Evidence(kind="build", repo=repo) if build else None,
         }
@@ -884,11 +924,13 @@ class Session(object):
             state.turns[-1] = updated
             self.belief.update(grade)
             # An empty answer is not evidence about the level, so it never
-            # closes higher levels.
+            # closes higher levels.  It still gets a concrete, code-anchored
+            # follow-up so the interviewer can point back at the anchor.
             return {
                 "assessment": "No answer was given.",
-                "follow_up": None,
+                "follow_up": engine_followups.anchored_follow_up(updated),
                 "evidence": [],
+                "matched_key_points": [],
             }
 
         deadline = Deadline(config.CALL_DEADLINE_SECONDS)
@@ -933,10 +975,16 @@ class Session(object):
             assessment = "The answer is partly supported. %s" % rationale
         else:
             assessment = "The answer did not settle the anchored claim. %s" % rationale
+        follow_up = None
+        if outcome != "pass":
+            follow_up = engine_followups.anchored_follow_up(updated) or follow_up_for(
+                updated
+            )
         feedback = {
-            "assessment": _one_line(assessment),
-            "follow_up": follow_up_for(updated) if outcome == "partial" else None,
+            "assessment": complete_sentences(_one_line(assessment)),
+            "follow_up": complete_sentences(_one_line(follow_up or "")) or None,
             "evidence": evidence,
+            "matched_key_points": list(grade.get("matched_key_points") or ()),
         }
         verified, _downgrades = verify_reply(
             "feedback", feedback, self.store, self.turns
@@ -999,7 +1047,7 @@ class Session(object):
                 }
             )
         try:
-            heuristics = to_report(evaluate(self._features()))
+            heuristics = report_rows(self._features())
         except Exception:
             heuristics = []
         return {

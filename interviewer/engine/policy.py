@@ -7,6 +7,7 @@ candidate.  Ties are broken by declared fields so a run is reproducible.
 from .. import config
 from ..heuristics import constant_value
 from . import belief as belief_module
+from .followups import anchored_follow_up
 from .state import AREA_ORDER
 
 _WEIGHT_AUTHORSHIP = constant_value("eig_weight_authorship", 1.0)
@@ -219,7 +220,11 @@ def choose(state, belief, bank, repo_projects=None):
 
 
 def follow_up_for(candidate):
-    """The fixed follow-up for a partial outcome, or ``None``."""
+    """A concrete, code-anchored follow-up for a non-passing answer.
+
+    The follow-up always names the anchored path and line range when the turn
+    has one, so an interviewer can point the candidate back at the code.
+    """
     if candidate is None:
         return None
-    return candidate.follow_up
+    return anchored_follow_up(candidate)

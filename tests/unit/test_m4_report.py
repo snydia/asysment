@@ -475,7 +475,9 @@ class SkillLevelTest(unittest.TestCase):
 class JobFitTest(unittest.TestCase):
     def _requirements(self):
         return [
-            types.SimpleNamespace(id="r1", text="SQL queries", jd_quote=JD_QUOTE),
+            types.SimpleNamespace(
+                id="r1", text="Storage: notes are saved to a file", jd_quote=JD_QUOTE
+            ),
             types.SimpleNamespace(id="r2", text="Unit tests", jd_quote=JD_QUOTE),
             types.SimpleNamespace(id="r3", text="Code review", jd_quote=JD_QUOTE),
         ]
@@ -486,10 +488,63 @@ class JobFitTest(unittest.TestCase):
             turn(number=1, requirement_ids=("r1",), grade=grade_for(requirement_ids=("r1",), level=2)),
         ]
         rows = job_fit(self._requirements(), state([project()], turns, store=store))
-        self.assertEqual([row["requirement"] for row in rows], ["SQL queries", "Unit tests", "Code review"])
+        self.assertEqual(
+            [row["requirement"] for row in rows],
+            ["Storage: notes are saved to a file", "Unit tests", "Code review"],
+        )
         self.assertEqual(rows[0]["level"], 2)
         self.assertIsNone(rows[1]["level"])
         self.assertIsNone(rows[2]["level"])
+
+    def test_sql_requirement_needs_sql_substantiation(self):
+        # M6: a linked turn alone is not enough.  The answer must prove the
+        # requirement's own technology, not just talk about storage.
+        sql = types.SimpleNamespace(
+            id="r1", text="SQL queries against a relational database", jd_quote=JD_QUOTE
+        )
+        requirements = [sql, self._requirements()[1], self._requirements()[2]]
+        unproven = job_fit(
+            requirements,
+            state(
+                [project()],
+                [
+                    turn(
+                        number=1,
+                        requirement_ids=("r1",),
+                        grade=grade_for(requirement_ids=("r1",), level=2),
+                    )
+                ],
+                store=FakeStore(answers={1: ANSWER}, jd_quotes=[JD_QUOTE]),
+            ),
+        )
+        self.assertIsNone(unproven[0]["level"])
+        self.assertEqual(
+            [item.get("type") for item in unproven[0]["evidence"]],
+            ["job_description"],
+        )
+
+        sql_answer = (
+            "I wrote SQL joins with a subquery and grouped the rows in a "
+            "relational database before exporting the report."
+        )
+        proven = job_fit(
+            requirements,
+            state(
+                [project()],
+                [
+                    turn(
+                        number=1,
+                        answer=sql_answer,
+                        requirement_ids=("r1",),
+                        grade=grade_for(requirement_ids=("r1",), level=2),
+                    )
+                ],
+                store=FakeStore(answers={1: sql_answer}, jd_quotes=[JD_QUOTE]),
+            ),
+        )
+        self.assertEqual(proven[0]["level"], 2)
+        types_seen = {item.get("type") for item in proven[0]["evidence"]}
+        self.assertEqual(types_seen, {"code", "answer", "job_description"})
 
     def test_null_entries_keep_requirement_and_jd_quote(self):
         store = FakeStore(jd_quotes=[JD_QUOTE])

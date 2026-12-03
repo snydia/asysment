@@ -43,6 +43,7 @@ _MOCK = {
             }
         ]
     },
+    "claim_check": {"checks": []},
 }
 
 _MAX_TOKENS = {
@@ -51,6 +52,7 @@ _MAX_TOKENS = {
     "brief_summary": 192,
     "question_bank": 256,
     "grade": 320,
+    "claim_check": 640,
 }
 
 _CHUNK = 1024 * 1024
@@ -116,6 +118,49 @@ def _set_seed(model):
         setter(_GREEDY["seed"])
     except Exception:
         pass
+
+
+def reset_model_state(model, seed=None):
+    """Clear KV state (and optionally reseed) so a call starts from scratch.
+
+    ``llama-cpp-python`` keeps the previous call's KV state and a token-level
+    RAM cache between calls.  On the T4 that leak let a second identical prompt
+    continue from the first call's state, which is the cross-call divergence
+    the smoke gate's ``identical_greedy`` check caught.  ``Llama.reset`` is the
+    documented way to clear it; the ``kv_cache_clear`` fallback covers versions
+    that only expose the context.  Returns True when a reset was applied.
+
+    The 256 MiB ``LlamaRAMCache`` stays installed: an exact prompt match can
+    still reload precomputed KV instead of re-prefilling.
+    """
+    if model is None:
+        return False
+    reset = False
+    resetter = getattr(model, "reset", None)
+    if resetter is not None:
+        try:
+            resetter()
+            reset = True
+        except Exception:
+            reset = False
+    if not reset:
+        ctx = getattr(model, "_ctx", None)
+        clearer = getattr(ctx, "kv_cache_clear", None)
+        if clearer is not None:
+            try:
+                clearer()
+                setattr(model, "n_tokens", 0)
+                reset = True
+            except Exception:
+                reset = False
+    if seed is not None:
+        setter = getattr(model, "set_seed", None)
+        if setter is not None:
+            try:
+                setter(seed)
+            except Exception:
+                pass
+    return reset
 
 
 def load_lock(path=None):
@@ -320,14 +365,7 @@ class LLM(object):
         self._reset_model()
 
     def _reset_model(self):
-        model = self._model
-        if model is not None:
-            resetter = getattr(model, "reset", None)
-            if resetter is not None:
-                try:
-                    resetter()
-                except Exception:
-                    pass
+        reset_model_state(self._model)
 
     def generate(self, kind, payload, deadline=None):
         """Return one dict or ``None`` when the caller must use a template."""
@@ -360,7 +398,13 @@ class LLM(object):
         )
         if schema is not None:
             options["response_format"] = {"type": "json_object", "schema": schema}
-        _set_seed(self._model)
+        # Clear KV state and reseed before every generation.  A previous call
+        # leaves its KV and a token-level cache entry behind; on the T4 that
+        # leak let a second identical prompt continue from the first call's
+        # state (the smoke gate's identical_greedy failure).  The 256 MiB
+        # LlamaRAMCache remains installed, so an exact prompt match can still
+        # reload precomputed KV instead of re-prefilling.
+        reset_model_state(self._model, seed=_GREEDY["seed"])
         try:
             response = self._model.create_chat_completion(**options)
             content = response["choices"][0]["message"]["content"]

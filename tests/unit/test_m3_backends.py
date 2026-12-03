@@ -173,7 +173,8 @@ class T4RuntimeHelperTest(unittest.TestCase):
             ggml_backend_load_all_from_path=lambda path: seen.append(path),
         )
         llm_runtime.load_dynamic_backends(fake)
-        self.assertEqual(seen, [lib])
+        # The loader receives a filesystem-encoded bytes path (M5 fix).
+        self.assertEqual(seen, [os.fsencode(lib)])
 
         def boom(_path):
             raise RuntimeError("missing cuda backend")
