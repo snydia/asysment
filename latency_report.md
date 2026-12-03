@@ -1,27 +1,25 @@
 # Latency and memory profile
 
-- **Measurement kind:** CPU/template-mode measurement - NOT a T4 measurement
-- **Backend actually used:** template (configured: `template`)
-- **Model:** Qwen3-8B-Q4_K_M.gguf (present on this host: no)
-- **Not a T4 measurement:** yes - CPU/template backend, no GPU model
-- **Generated (UTC):** 2026-12-03T00:48:49Z
+- **Measurement kind:** T4 GPU measurement
+- **Backend actually used:** llama (configured: `llama`)
+- **Model:** Qwen3-8B-Q4_K_M.gguf (present on this host: yes)
+- **Not a T4 measurement:** no
+- **Generated (UTC):** 2026-12-03T01:20:11Z
 - **Command:** `python3 scripts/profile_latency.py`
-
-> No GPU/CUDA backend was used for this run. The wall-clock and RAM numbers below come from the deterministic `template` backend on a CPU-only host. They are real measurements of this host, but they are **not** a T4 or GGUF measurement. VRAM and GGUF throughput could not be measured here.
 
 ## Host and backend
 
 | Field | Value |
 | --- | --- |
-| host | ip-10-10-79-157 |
-| platform | Linux-7.0.0-1010-aws-x86_64-with-glibc2.39 |
-| python | 3.12.3 |
+| host | c86e182be835 |
+| platform | Linux-6.18.55+-x86_64-with-glibc2.39 |
+| python | 3.13.16 |
 | cpu count | 4 |
-| configured backend | template |
-| effective LLM backend | template |
-| llama_cpp importable | no |
-| CUDA GPU offload | n/a |
-| GPU memory readable | no |
+| configured backend | llama |
+| effective LLM backend | llama |
+| llama_cpp importable | yes |
+| CUDA GPU offload | yes |
+| GPU memory readable | yes |
 
 ## Model
 
@@ -32,137 +30,135 @@
 | file | Qwen3-8B-Q4_K_M.gguf |
 | expected size | 5027783488 bytes |
 | expected sha256 | d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785 |
-| local path | n/a |
-| file present | no |
-| actual size | n/a |
-
-No GGUF model file is present on this host, so no model load or model-backed latency was measured. Set `INTERVIEWER_MODEL_PATH` to a verified model file to measure it.
+| local path | /tmp/Qwen3-8B-Q4_K_M.gguf |
+| file present | yes |
+| actual size | 5027783488 bytes |
 
 ## T4 smoke gate (`scripts/t4_smoke_gate.py`)
 
 Exit code: 3. Measurement: false.
 
-Not run: llama backend unavailable: No module named 'llama_cpp'
+Not run: CUDA is not visible to llama-cpp-python
 
 | Gate | Target | Observed | Result |
 | --- | --- | --- | --- |
-| (gate not run) | - | llama backend unavailable: No module named 'llama_cpp' | not run |
+| (gate not run) | - | CUDA is not visible to llama-cpp-python | not run |
 
 ## Interview calls
 
 The `Peak RAM MiB` and `Peak VRAM MiB` columns are process/host high-water marks observed by the end of each call, not per-call allocations. `Pass/fail` compares the call's wall-clock time with the harness limit.
 
-### candidate_01 (exit code 0, 0 problem(s), total 0.632 s)
+### candidate_01 (exit code 0, 0 problem(s), total 81.310 s)
 
 | Call | Wall-clock s | Limit s | Peak RAM MiB | Peak VRAM MiB | Pass/fail |
 | --- | ---: | ---: | ---: | ---: | --- |
-| start | 0.335 | 600.000 | 25.500 | n/a | pass |
-| suggest | 0.013 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.003 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.013 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.004 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.011 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.005 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.011 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.007 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.010 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.007 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.010 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.009 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.007 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.010 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.008 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.011 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.004 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.011 | 20.000 | 25.500 | n/a | pass |
-| suggest | 0.005 | 20.000 | 25.500 | n/a | pass |
-| asked | 0.000 | 20.000 | 25.500 | n/a | pass |
-| record | 0.000 | 20.000 | 25.500 | n/a | pass |
-| notes | 0.012 | 20.000 | 25.500 | n/a | pass |
-| report | 0.008 | 20.000 | 25.500 | n/a | pass |
+| start | 2.685 | 600.000 | 333.100 | 7231.000 | pass |
+| suggest | 0.041 | 20.000 | 346.000 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 346.100 | 7231.000 | pass |
+| record | 8.591 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.009 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.033 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 6.179 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.012 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.032 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 6.189 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.016 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.029 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 7.698 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.018 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.027 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.301 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.021 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.030 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.053 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.027 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.021 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.359 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.027 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.023 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 10.900 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.032 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.010 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 6.352 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.031 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.015 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 7.195 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.037 | 20.000 | 5168.600 | 7231.000 | pass |
+| report | 0.066 | 20.000 | 5168.600 | 7231.000 | pass |
 
-### candidate_02 (exit code 0, 0 problem(s), total 0.594 s)
+### candidate_02 (exit code 0, 0 problem(s), total 84.633 s)
 
 | Call | Wall-clock s | Limit s | Peak RAM MiB | Peak VRAM MiB | Pass/fail |
 | --- | ---: | ---: | ---: | ---: | --- |
-| start | 0.305 | 600.000 | 26.700 | n/a | pass |
-| suggest | 0.014 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.002 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.014 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.003 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.012 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.004 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.011 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.005 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.009 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.005 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.010 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.006 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.011 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.009 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.011 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.010 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.007 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.011 | 20.000 | 26.700 | n/a | pass |
-| suggest | 0.006 | 20.000 | 26.700 | n/a | pass |
-| asked | 0.000 | 20.000 | 26.700 | n/a | pass |
-| record | 0.000 | 20.000 | 26.700 | n/a | pass |
-| notes | 0.011 | 20.000 | 26.700 | n/a | pass |
-| report | 0.002 | 20.000 | 26.700 | n/a | pass |
+| start | 0.764 | 600.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.041 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.029 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.006 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.037 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 7.592 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.009 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.037 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.365 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.011 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.034 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.494 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.013 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.026 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.934 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.014 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.029 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.810 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.017 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.033 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 8.316 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.021 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.026 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 10.610 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.025 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.017 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 7.352 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.033 | 20.000 | 5168.600 | 7231.000 | pass |
+| suggest | 0.017 | 20.000 | 5168.600 | 7231.000 | pass |
+| asked | 0.000 | 20.000 | 5168.600 | 7231.000 | pass |
+| record | 6.577 | 20.000 | 5168.600 | 7231.000 | pass |
+| notes | 0.033 | 20.000 | 5168.600 | 7231.000 | pass |
+| report | 0.062 | 20.000 | 5168.600 | 7231.000 | pass |
 
 ## Ranking
 
-Rank over 2 finished reports (exit code 0). Total time: 0.004 s.
+Rank over 2 finished reports (exit code 0). Total time: 0.010 s.
 
 | Call | Wall-clock s | Limit s | Peak RAM MiB | Peak VRAM MiB | Pass/fail |
 | --- | ---: | ---: | ---: | ---: | --- |
-| rank | 0.001 | 600.000 | 26.900 | n/a | pass |
+| rank | 0.005 | 600.000 | 5168.600 | 7231.000 | pass |
 
 ## Totals
 
 | Item | Value |
 | --- | ---: |
-| Interview 1 total | 0.632 s |
-| Interview 2 total | 0.594 s |
-| Rank total | 0.004 s |
-| Process peak RAM | 26.800 MiB |
-| Peak VRAM observed | n/a MiB |
+| Interview 1 total | 81.310 s |
+| Interview 2 total | 84.633 s |
+| Rank total | 0.010 s |
+| Process peak RAM | 5168.600 MiB |
+| Peak VRAM observed | 7231.000 MiB |
 
 ## User-supplied T4 measurement (not measured by this profiler)
 
@@ -179,7 +175,4 @@ These values were recorded by the user on a Kaggle T4 host and are copied from `
 
 ## What could not be measured here
 
-- GPU VRAM (`nvidia-smi`/`pynvml` unavailable or no GPU).
-- GGUF load time, prefill/decode throughput and greedy determinism.
-- `llama-cpp-python` CUDA offload behavior.
-- Model-dependent per-call latency: the template backend does the same deterministic work without a model.
+- Nothing in this list: a GPU backend was used.

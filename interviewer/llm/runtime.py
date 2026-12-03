@@ -89,7 +89,7 @@ def load_dynamic_backends(llama_cpp):
     try:
         base = os.path.dirname(os.path.abspath(getattr(llama_cpp, "__file__", "") or ""))
         lib = os.path.join(base, "lib")
-        loader(lib if os.path.isdir(lib) else base)
+        loader(os.fsencode(lib if os.path.isdir(lib) else base))
     except Exception as exc:
         config.log("dynamic backend load failed (%s); continuing" % (exc,))
 
