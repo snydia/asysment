@@ -5,7 +5,7 @@ candidate.  Ties are broken by declared fields so a run is reproducible.
 """
 
 from .. import config
-from ..heuristics import constant_value
+from ..heuristics import chow_thresholds, constant_value
 from . import belief as belief_module
 from .followups import anchored_follow_up
 from .state import AREA_ORDER
@@ -15,8 +15,7 @@ _WEIGHT_LEVEL = constant_value("eig_weight_level", 0.7)
 _WEIGHT_JOBFIT = constant_value("eig_weight_jobfit", 0.5)
 _EIG_FLOOR = constant_value("stop_eig_low", 0.05)
 _CANDIDATE_FLOOR = constant_value("stop_eig_none", 0.02)
-_VERDICT_LOW = constant_value("verdict_low", 0.15)
-_VERDICT_HIGH = constant_value("verdict_high", 0.85)
+_VERDICT_LOW, _VERDICT_HIGH = chow_thresholds()
 _DECIDED = constant_value("stop_level_probability", 0.8)
 _MIN_QUESTIONS = constant_value("min_questions", 4)
 _COVERAGE_STATE_INDEX = (0, 1, 2)
@@ -238,7 +237,9 @@ def _stop_rule_three(state, belief, repo_projects):
         return False
     for name in names:
         probability = belief.posterior(name)
-        if _VERDICT_LOW < probability < _VERDICT_HIGH:
+        # A probability exactly on a Chow bound is Inconclusive, so the area
+        # level gate must still be satisfied: the band is closed at both ends.
+        if _VERDICT_LOW <= probability <= _VERDICT_HIGH:
             return False
     return any(belief.area_decided(area) for area in belief.level_dist)
 
@@ -278,9 +279,9 @@ def _commitment_candidates(state, belief, repo_projects):
 
 def _label_from_probability(probability):
     margin = _VOI_FLIP_MARGIN
-    if probability >= _VERDICT_HIGH + margin:
+    if probability > _VERDICT_HIGH + margin:
         return "author"
-    if probability <= _VERDICT_LOW - margin:
+    if probability < _VERDICT_LOW - margin:
         return "not_author"
     return "inconclusive"
 

@@ -51,8 +51,6 @@ _BULK_RATIO = constant_value("bulk_commit_ratio", 0.8)
 _MIN_ANSWER_WORDS = constant_value("min_answer_words_authorship", 12)
 _AUTHOR_LEVEL_GATE = constant_value("author_level_gate", 2)
 _STOP_LEVEL_PROBABILITY = constant_value("stop_level_probability", 0.8)
-_VERDICT_LOW = constant_value("verdict_low", 0.15)
-_VERDICT_HIGH = constant_value("verdict_high", 0.85)
 
 _COVERAGE_PRIOR = (
     constant_value("coverage_prior_not_discussed", 1.0 / 3.0),

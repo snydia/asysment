@@ -31,7 +31,7 @@ from dataclasses import replace
 
 import m2support
 from interviewer.engine.state import TurnRecord
-from interviewer.heuristics import CONSTANTS, REGISTRY, constant_value
+from interviewer.heuristics import CONSTANTS, REGISTRY, chow_thresholds, constant_value
 from interviewer.report.jobfit import job_fit
 
 ROOT = m2support.ROOT
@@ -452,9 +452,16 @@ class ReportHeuristicsTest(unittest.TestCase):
             self.assertEqual(
                 constant_value(heuristic.key), heuristic.threshold, heuristic.key
             )
+        low, high = chow_thresholds()
+        self.assertAlmostEqual(low, 0.1)
+        self.assertAlmostEqual(high, 2.0 / 3.0)
         for key, value in (
-            ("verdict_high", 0.85),
-            ("verdict_low", 0.15),
+            ("verdict_high", high),
+            ("verdict_low", low),
+            ("loss_false_accusation", 10.0),
+            ("loss_missed_cheater", 3.0),
+            ("loss_abstain_author", 1.0),
+            ("loss_abstain_not_author", 1.0),
             ("notes_unclear_cap", 40),
             ("answer_key_min_tokens", 3),
             ("rank_ownership_author", 2),

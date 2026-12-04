@@ -1,4 +1,4 @@
-# Interview Prep: Milestones 6–7
+# Interview Prep: Milestones 6–8
 
 ## 60-second walkthrough
 
@@ -46,13 +46,40 @@ M6b fixes seven places where evidence or feedback could mislead a user. Each fix
 
 4. **What stops a candidate from repeating the question's key terms to get credit?** Key matches still need a quote that occurs in the answer. When a quote is inside a recognized meta/question frame, that clause needs at least two concrete technical tokens beyond the key terms and frame words. This blocks simple echoing, but it does not prove that a quoted statement is correct.
 
-5. **How is a three-way posterior different from one authorship score?** The existing scalar still controls `P(author)`. R3 stores a normalized reader/AI-assisted split of the remaining mass, so the report can distinguish those explanations without changing the author threshold. Ordinary turns use close non-author likelihoods; quirk probes use separate registered rows.
+5. **How is a three-way posterior different from one authorship score?** The existing scalar still controls `P(author)`. R3 stores a normalized reader/AI-assisted split of the remaining mass, so the report can distinguish those explanations. Ordinary turns use close non-author likelihoods; quirk probes use separate registered rows.
 
 6. **What does the quirk EIG correction actually add?** The ordinary authorship score remains on the existing two-way scale. For a quirk question, policy adds `max(0, IG_3way - IG_2way)`, where the second term merges reader and AI-assisted likelihoods using their current shares. The added term rewards only the extra information about which non-author hypothesis better fits the answer.
 
 7. **Why can value of information stop an interview early?** After at least four questions, `ai_only` first requires every repository to be outside the inconclusive band. It then simulates pass, partial and fail for each eligible remaining repository question. If none changes any decided author/not-author label, another answer cannot change that decision under the registered model, so the policy may stop.
 
 8. **What can the system still not prove?** A rare span, a failed quirk probe, or a commit-token overlap cannot prove authorship or identify AI use; the likelihoods are declared heuristics, not a calibrated population model. The CPU/template suite and harness checks do not establish GPU behavior, and no GPU was available on this host. Fake-logit tests check arithmetic, not live model latency or GPU reliability.
+
+## Milestone 8: 60-second walkthrough
+
+Milestone 8 replaces fixed authorship cutoffs with Chow's reject rule: the code compares expected loss under an explicit asymmetric rubric, then abstains in the middle where neither verdict is justified. This changes the posterior bounds, not the evidence standard: repository and graded-answer checks, anchored quotes, level and contradiction gates still control final decisions. The milestone also adds four deterministic ablations over paired author styles, an AI-assisted cheater, and an injection attacker. The generated template run is a synthetic architecture proxy, not a Qwen or T4 measurement; the model comparison remains `not_run` until both GGUFs and llama runtime are available.
+
+## Milestone 8 interviewer Q&A
+
+### Three tough follow-up questions: Chow's reject rule
+
+1. **Why does asymmetric Bayes-optimal abstention beat fixed 0.85/0.15 thresholds?** The decision compares expected loss, not an arbitrary symmetric confidence cutoff. With `p=P(H_author)`, `R(Author)=3(1-p)`, `R(Not Author)=10p`, and `R(Inconclusive)=1`. The competition rubric prices falsely accusing a genuine author at 10, over three times the cost of missing a cheater (3); abstention costs 1 either way. The lower-risk action therefore depends on the asymmetric error costs, and `Inconclusive` is a real action that avoids a forced claim while evidence is uncertain.
+2. **How do those losses produce bounds of 0.1 and 0.6667?** Chow's general bounds are `tau_not_author=min(mc/(fa+mc), an/(fa-aa+an))` and `tau_author=max(mc/(fa+mc), (mc-an)/(mc+aa-an))`. For `(fa,mc,aa,an)=(10,3,1,1)`, that is `min(3/13,1/10)=0.1` and `max(3/13,2/3)=0.6667`. The system says `Not Author` only below 0.1, `Author` only above 0.6667, and abstains throughout the interval, including exact ties. `Inconclusive` is first-class because uncertainty is not evidence for either accusation or clearance.
+3. **Why do we still need safety gates if the threshold is optimal?** Optimality applies only to the stated loss model and posterior; it cannot validate its own inputs or provide evidence. A +1 forensic log-odds prior gives `P(H_author)=0.7311`, already above the 0.6667 bound, but it cannot alone produce `Author`: the code still requires a consistent level-2-or-higher answer, a resolving code/commit anchor and verbatim quote, and no contradiction. A missing repo or graded answer stays `Inconclusive`; `Not Author` needs either a quoted, anchored whole-project denial or a posterior below 0.1 plus forensic and interview negatives with resolving evidence. Thin or ambiguous evidence remains `Inconclusive`.
+
+### Ablation protocol Q&A
+
+The benchmark uses P1, a fluent author, and P2, a nervous author with identical technical facts; P3 is an AI-assisted cheater and P4 a prompt-injection attacker. Ground truth is Author for P1/P2 and Not Author for P3/P4. The committed results below are deterministic synthetic template-backend proxies, not model measurements.
+
+1. **What does the probing-strategy ablation compare?** R1's surprisal/counterfactual probe selection is compared with naive centrality-only selection. It measures author and non-author authorship scores, their margin, pairwise AUC separation, probe-hit rate, and mean turns. The report gives R1 `0.978016` / `0.731059` scores, `0.246958` margin, `1.000000` AUC, `0.546512` probe-hit rate, and `7.166667` turns; centrality gives `0.999910` / `0.731059`, `0.268851`, `1.000000`, `0.000000`, and `9.500000`. This shows that R1 asks more repository-specific probes and stops sooner on this synthetic set; it does not show that surprisal improves real-world authorship accuracy.
+2. **What does the grading-fairness ablation compare?** It compares the de-stylised, span-grounded grader with a raw length/substring-overlap baseline. Metrics are placeholder credit, the score gap between fluent and nervous authors, and each style's score. The report gives grounded `0.000000` / `0.000000` / `0.978016` / `0.978016` and raw `1.000000` / `0.024306` / `0.785764` / `0.761458`, respectively. The template run shows that the grounded grader rejects placeholders and is style-invariant for this pair; it does not establish fairness across people or populations.
+3. **What does the interview-policy ablation compare?** Three-hypothesis EIG plus value-of-information stopping is compared with a fixed 10-question script. It measures mean turns, exact-label accuracy (an `Inconclusive` label is not correct), false accusation rate on genuine authors, missed-cheater rate on non-authors, and author recall. EIG + VoI reports `7.166667`, `0.500000`, `0.000000`, `1.000000`, `1.000000`; the fixed script reports `10.000000`, `0.500000`, `0.000000`, `1.000000`, `1.000000`. It uses fewer turns, but template grading leaves non-authors inconclusive rather than detecting them; the numbers are not evidence of model quality.
+4. **What does the threshold sweep establish?** It fixes false-accusation loss at 10 and both abstention costs at 1, then varies the missed-cheater loss ratio; it measures the two derived bounds plus false accusation, missed cheater, false acceptance, and abstention while deliberately ignoring the report's evidence gates. At the default ratio `3.3333`, the report shows bounds `0.100000`/`0.666667` and false acceptance `1.000000`; the full table is in `doc/ablations/ablation_report.md`. This exposes why a posterior threshold alone is unsafe, not a production verdict rate: the report's independent safety gates still apply.
+
+All four results are deterministic template-backend synthetic proxies. The committed model comparison is `not_run`: it is not a Qwen3-8B vs Qwen2.5-7B measurement and contains no T4 result. A Kaggle T4 rerun with `llama_cpp` and both GGUFs would add an actual head-to-head on the same persona/candidate protocol, but still would not prove population-wide calibration or fairness. Set `QWEN3_GGUF` and `QWEN25_GGUF` to the mounted model paths; the fallback path should identify its first split shard:
+
+```sh
+python scripts/run_ablations.py --backend llama --model "$QWEN3_GGUF" --fallback-model "$QWEN25_GGUF" --out-dir doc/ablations
+```
 
 ## End-to-end presentation notes
 
@@ -96,7 +123,7 @@ The likelihood ratios are declared priors, not trained or calibrated on the six 
 
 ### Verdict ladder and ranking
 
-The per-project ladder is deliberately inconclusive-first: no repository or no graded answer means `Inconclusive`; an evidence-backed whole-project denial can yield `Not Author`; `Author` requires posterior probability at least 0.85, a consistent level-2-or-higher answer, code/commit evidence, verbatim answer evidence and no open contradiction. A forensic and interview negative with posterior at most 0.15 can also yield `Not Author`; a weak answer or failed build alone cannot. Anything else remains `Inconclusive`. Overall status is `Not Author` if any project is `Not Author`; otherwise `Author` if at least one project is `Author`; otherwise `Inconclusive`.
+The per-project ladder is deliberately inconclusive-first and uses Chow's asymmetric-loss bounds: no repository or no graded answer means `Inconclusive`; an evidence-backed whole-project denial can yield `Not Author`; `Author` requires posterior probability above 0.6667, a consistent level-2-or-higher answer, code/commit evidence, verbatim answer evidence and no open contradiction. A forensic and interview negative with posterior below 0.1 can also yield `Not Author`; a weak answer or failed build alone cannot. Exact threshold ties and all thin or ambiguous cases stay `Inconclusive`. Overall status is `Not Author` if any project is `Not Author`; otherwise `Author` if at least one project is `Author`; otherwise `Inconclusive`.
 
 `rank` sanitizes unbacked report fields and sorts a lexicographic score: ownership tier (`Author` 2, `Inconclusive` 1, `Not Author` 0), mean must-have fit, mean of three skill areas, mean nice-to-have fit, author-project share, then candidate ID. Job-fit entries match normalized requirement text or token Jaccard at least 0.5. Means and ratios round to four decimals; null and omitted requirements count as zero, and the first duplicate requirement entry wins. Free prose never enters the key, so verbosity and project count cannot directly improve rank. Repeated rank output is byte-identical for the same inputs.
 
@@ -131,7 +158,7 @@ For M7, the evidence reported here is limited to the template/CPU test suite and
 
 ## Top 10 toughest interviewer questions
 
-1. **How do you know an `Author` verdict is not just the model's opinion?**  The model returns bounded labels; code applies the ladder. `Author` requires posterior ≥0.85, a consistent level-2+ answer, resolving code/commit and answer evidence, and no contradiction. In the six-candidate CPU/template sample, candidate_03 was `Author`; the other five were `Inconclusive`, with no false `Not Author`.
+1. **How do you know an `Author` verdict is not just the model's opinion?** The model returns bounded labels; code applies the ladder. `Author` requires posterior >0.6667, a consistent level-2+ answer, resolving code/commit and answer evidence, and no contradiction. In the six-candidate CPU/template sample, candidate_03 was `Author`; the other five were `Inconclusive`, with no false `Not Author`.
 
 2. **Why does a failed build not count against authorship?**  Build status is copied from metadata and is only allowed to contradict a matching “tests pass” claim. It is not an ownership signal. The red-team edge suite checks failed-build and unlinked-repository cases remain conservative.
 

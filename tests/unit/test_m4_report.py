@@ -11,7 +11,7 @@ import unittest
 from interviewer.engine.state import TurnRecord
 from interviewer.evidence.store import EvidenceError
 from interviewer.evidence.verify import verify_reply
-from interviewer.heuristics import ALL, Features, constant_value
+from interviewer.heuristics import ALL, Features, chow_thresholds, constant_value
 from interviewer.report.jobfit import job_fit
 from interviewer.report.report import build_report
 from interviewer.report.skills import skill_levels
@@ -278,19 +278,21 @@ class VerdictLadderTest(unittest.TestCase):
         )
         self.assertEqual(decision["verdict"], INCONCLUSIVE)
 
-    def test_author_needs_posterior_at_least_high_bound(self):
+    def test_author_needs_posterior_above_high_bound(self):
+        _low, high = chow_thresholds()
         store = FakeStore(answers={1: ANSWER})
         decision = project_verdict(
-            project(), FakeBelief({"Alpha": 0.85}), [turn()], store
+            project(), FakeBelief({"Alpha": high + 0.0001}), [turn()], store
         )
         self.assertEqual(decision["verdict"], AUTHOR)
         self.assertEqual(decision["deciding_turn"], 1)
         _resolvable(store, decision["evidence"])
 
     def test_author_below_high_bound_stays_inconclusive(self):
+        _low, high = chow_thresholds()
         decision = project_verdict(
             project(),
-            FakeBelief({"Alpha": 0.8499}),
+            FakeBelief({"Alpha": high - 0.0001}),
             [turn()],
             FakeStore(answers={1: ANSWER}),
         )
@@ -350,11 +352,12 @@ class VerdictLadderTest(unittest.TestCase):
         self.assertEqual(decision["verdict"], INCONCLUSIVE)
 
     def test_two_channel_negative_is_not_author(self):
+        low, _high = chow_thresholds()
         store = FakeStore(answers={1: ANSWER})
         negative_turn = turn(grade=grade_for(consistency="contradicts_code", outcome="fail"))
         decision = project_verdict(
             project(),
-            FakeBelief({"Alpha": 0.15}, negatives={"Alpha": True}),
+            FakeBelief({"Alpha": low - 0.05}, negatives={"Alpha": True}),
             [negative_turn],
             store,
         )
@@ -362,18 +365,20 @@ class VerdictLadderTest(unittest.TestCase):
         _resolvable(store, decision["evidence"])
 
     def test_two_channel_negative_needs_forensic_channel(self):
+        low, _high = chow_thresholds()
         decision = project_verdict(
             project(),
-            FakeBelief({"Alpha": 0.10}, negatives={"Alpha": False}),
+            FakeBelief({"Alpha": low - 0.01}, negatives={"Alpha": False}),
             [turn(grade=grade_for(consistency="contradicts_code", outcome="fail"))],
             FakeStore(answers={1: ANSWER}),
         )
         self.assertEqual(decision["verdict"], INCONCLUSIVE)
 
     def test_two_channel_negative_needs_low_posterior(self):
+        low, _high = chow_thresholds()
         decision = project_verdict(
             project(),
-            FakeBelief({"Alpha": 0.16}, negatives={"Alpha": True}),
+            FakeBelief({"Alpha": low + 0.01}, negatives={"Alpha": True}),
             [turn(grade=grade_for(consistency="contradicts_code", outcome="fail"))],
             FakeStore(answers={1: ANSWER}),
         )

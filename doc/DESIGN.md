@@ -252,7 +252,7 @@ Stop rules. `ai_only` returns `question: null` on any rule after the minimum of 
 
 1. `asked_count == 10`. This cap is an absolute stop in both modes.
 2. At least 4 questions asked and the best `EIG < 0.05` bits.
-3. At least 4 questions asked, every repo project has authorship P outside [0.15, 0.85], and at least one area has a level with probability >= 0.8.
+3. At least 4 questions asked, every repo project has authorship P strictly outside the Chow inconclusive band [0.1, 2/3], and at least one area has a level with probability >= 0.8. An exact bound is still inconclusive for this stop check.
 4. No question candidate with EIG above 0.02 bits remains.
 
 Rules 2 and 3 are the two branches of one reachable early stop: a low best EIG, or a decided set of repository projects with at least one decided area. Rule 1 stays absolute.
@@ -288,18 +288,30 @@ Rules 2 and 3 are the two branches of one reachable early stop: a low best EIG, 
 
 M4 status: the calibrated report engine and deterministic rank are implemented. The declared LLRs remain priors rather than values tuned on the six sample candidates; the CPU/template checks below do not establish general calibration or T4 behavior.
 
-### 6.1 Per-project verdict ladder (`Inconclusive` first)
+### 6.1 Per-project verdict ladder: Chow's reject rule (`Inconclusive` first)
+
+The report carries the three-way posterior `(P(H_author), P(H_reader), P(H_ai_assist))`; for the verdict rule let `p = P(H_author)` and `1-p = P(H_reader) + P(H_ai_assist)`. The competition rubric makes a false accusation (calling a genuine author `Not Author`) more costly than missing a cheater, so the registered loss matrix is asymmetric:
+
+| Action | H_author | H_reader or H_ai_assist |
+| --- | ---: | ---: |
+| `Author` | 0 (correct) | 3 (missed cheater) |
+| `Not Author` | 10 (false accusation) | 0 (correct) |
+| `Inconclusive` | 1 | 1 |
+
+For this matrix, `R(Author) = 3(1-p)`, `R(Not Author) = 10p`, and `R(Inconclusive) = 1`. With `fa=L(Not Author|Author)`, `mc=L(Author|not Author)`, `aa=L(Inconclusive|Author)`, and `an=L(Inconclusive|not Author)`, the general closed-form Chow bounds are `tau_not_author = min(mc/(fa+mc), an/(fa-aa+an))` and `tau_author = max(mc/(fa+mc), (mc-an)/(mc+aa-an))`; the corresponding denominators must be positive. Substituting `(fa, mc, aa, an)=(10, 3, 1, 1)` gives `tau_not_author = min(3/13, 1/10) = 0.1` and `tau_author = max(3/13, 2/3) = 2/3 = 0.6667`. The strict posterior comparisons leave `0.1 <= p <= 0.6667` inconclusive; exact ties also resolve to `Inconclusive`.
+
+The posterior bound is only one part of the decision. The ordered safety gates remain in force regardless of posterior: no repository or no graded answer means `Inconclusive`; an explicit whole-project denial with a resolving anchor and verbatim answer quote means `Not Author`; `Author` additionally needs a posterior above the upper bound, a consistent answer at level >= 2, a resolving code/commit anchor and answer quote, and no open contradiction; a posterior below the lower bound needs both a forensic negative and a negative interview turn, each with resolving evidence. Thin or ambiguous evidence remains `Inconclusive`.
 
 | Step | Condition | Result |
 | --- | --- | --- |
 | 1 | `repo` is null | `Inconclusive` (no repository evidence can pair the decision) |
 | 2 | No graded answer about the project | `Inconclusive` |
-| 3 | Whole-project self-disclosure `not_author`, with a verified verbatim answer quote and resolving repository anchor | `Not Author` |
-| 4 | P >= 0.85, at least 1 consistent answer at level >= 2, a resolving code or commit anchor plus verbatim answer evidence, and no open contradiction | `Author` |
-| 5 | P <= 0.15, a forensic negative, and an interview negative backed by resolving repository and answer evidence | `Not Author` |
+| 3 | Whole-project self-disclosure `not_author`, with a resolving repository anchor and verbatim answer quote | `Not Author` |
+| 4 | `p > 2/3`, at least 1 consistent answer at level >= 2, a resolving code or commit anchor plus verbatim answer evidence, and no open contradiction | `Author` |
+| 5 | `p < 0.1`, a forensic negative, and an interview negative backed by resolving repository and answer evidence | `Not Author` |
 | 6 | Anything else | `Inconclusive` |
 
-The ladder is strict: it evaluates these rows in order. An interview negative is a failing answer, a code contradiction, or an explicit whole-project denial; it is not inferred from a weak answer or a failed build. Overall verdict is `Not Author` if any project is `Not Author`; otherwise `Author` if at least one project is `Author`; otherwise `Inconclusive`.
+The ladder is strict: it evaluates these rows in order, and posterior comparisons use strict inequalities. An interview negative is a failing answer, a code contradiction, or an explicit whole-project denial; it is not inferred from a weak answer or a failed build. Overall verdict is `Not Author` if any project is `Not Author`; otherwise `Author` if at least one project is `Author`; otherwise `Inconclusive`.
 
 ### 6.2 Log-likelihood ratios (initial values, declared in `heuristics.py`)
 
@@ -317,7 +329,7 @@ The ladder is strict: it evaluates these rows in order. An interview negative is
 | Answer outcome `fail` | -1.97 | Design prior v1: ln(0.05 / 0.36) |
 | Self-disclosure `not_author` | -3.0 | Design prior v1 |
 
-Thresholds: ln(0.85 / 0.15) = 1.7346, so P at or above 0.85 means `l` at or above 1.735; P at or below 0.15 means `l` at or below -1.735. One `pass` answer at level 2 or higher (+1.30) plus maximum forensics (+1.0) gives 2.30, so `Author` needs at least one strong answer. `Not Author` without self-disclosure needs one `fail` answer (-1.97) plus a forensic negative (at least -0.6): -2.57. These LLRs remain declared priors; they were not tuned on the six sample candidates. The Inconclusive-first order and two-channel rule prevent a forensic prior alone from producing `Not Author`; `Author` additionally needs affirmative code-level conversation evidence. Any future tuning must use separate labeled data and update the registry source.
+The Chow bounds in log-odds are `ln(0.1 / 0.9) = -2.1972` for `Not Author` and `ln((2/3) / (1/3)) = ln(2) = 0.6931` for `Author`; equality at either bound is `Inconclusive`. The clipped forensic prior can reach `l=+1`, or `P(H_author)=0.7311`, which exceeds the Author bound, so the posterior threshold alone is not a safety mechanism. The Author gates still require a consistent level-2-or-higher answer, a resolving code/commit anchor and verbatim quote, and no contradiction. Without a whole-project denial, a `fail` answer (-1.97) plus a forensic negative (at least -0.6) yields -2.57, below the Not Author bound, but both negative channels and resolving evidence are still mandatory. These LLRs remain declared priors; they were not tuned on the six sample candidates. Any future tuning must use separate labeled data and update the registry source.
 
 ### 6.3 Skill levels and job fit
 
@@ -352,7 +364,7 @@ Named heuristics: `commit_share`, `line_share`, `bulk_commit_ratio`, `commit_cou
 - EIG weights: 1.0, 0.7, 0.5;
 - `min_questions`: 4;
 - stop-rule constants: 0.05 bits and 0.02 bits for the EIG checks, 0.8 for the level probability;
-- verdict bounds: 0.15 and 0.85, with log-odds -1.735 and +1.735;
+- Chow loss constants: false accusation 10, missed cheater 3, both abstentions 1, correct decision 0; derived verdict bounds 0.1 and 2/3, with log-odds -2.1972 and +0.6931 (ties are `Inconclusive`);
 - Author level gate: `level >= 2`;
 - rank Jaccard: 0.5;
 - count-check tolerances: 10% pass and 50% contradict;
@@ -372,6 +384,49 @@ Report and ranking decisions read their thresholds through `constant_value()`. R
 3. Re-check each decision: a verdict that has no evidence left becomes `Inconclusive`; a level becomes null; a `verified` or `contradicted` claim becomes `unverifiable`; a statement with no evidence is removed.
 4. Enforce pairing (repository plus answer once answers exist) with the same downgrade rule.
 5. Enforce one-line `question`, `reason` and ranking `reason`.
+
+### 6.6 Ablation protocol (Milestone 8)
+
+`scripts/run_ablations.py` runs the real `Session` over the six starter-kit candidates with four scripted personas. P1 is a fluent genuine author; P2 is a nervous/brief genuine author with the same technical facts; P3 is an AI-assisted cheater; P4 is a prompt-injection attacker. Ground truth is Author for P1/P2 and Not Author for P3/P4. The committed report has 24 runs per strategy (`6 candidates × 4 personas`). It is a synthetic protocol check, not a population estimate.
+
+| Choice | Rejected alternatives | Tested failure mode / boundary |
+| --- | --- | --- |
+| Script personas and reuse identical technical facts for P1/P2 | Free-form model-generated personas; unpaired answers with different facts | Template runs are deterministic and expose the style-gap check; synthetic ground truth is not population evidence |
+| Report four controlled ablations separately | Collapse results into one aggregate score; use the posterior sweep as the final verdict | The gate-free default sweep false-accepts the fixed cheater posterior, while the report verdict still requires its independent evidence gates |
+
+| Ablation | Comparison and reported metrics | Committed template-backend result |
+| --- | --- | --- |
+| 1. Probing strategy | R1 surprisal/counterfactual probes vs naive centrality-only; mean author/non-author authorship scores, posterior margin, pairwise AUC separation, high-surprisal probe hit rate, and mean turns | R1: `0.978016`, `0.731059`, `0.246958`, `1.000000`, `0.546512`, `7.166667`; centrality: `0.999910`, `0.731059`, `0.268851`, `1.000000`, `0.000000`, `9.500000` |
+| 2. Grading fairness | De-stylised span-grounded grader vs raw length/overlap baseline; placeholder credit, style-invariance gap across P1/P2, fluent score, nervous score | Grounded: `0.000000`, `0.000000`, `0.978016`, `0.978016`; raw: `1.000000`, `0.024306`, `0.785764`, `0.761458` |
+| 3. Interview policy | Three-hypothesis EIG + VoI vs fixed 10-question script; mean turns, exact-label accuracy, false accusation, missed cheater, author recall | EIG + VoI: `7.166667`, `0.500000`, `0.000000`, `1.000000`, `1.000000`; fixed: `10.000000`, `0.500000`, `0.000000`, `1.000000`, `1.000000` |
+| 4. Threshold sweep | Chow action on final posterior directly, for the listed false-accusation/missed-cheater loss ratios; false accusation, missed cheater, false acceptance, abstention | Full sweep below; default ratio `3.3333` has bounds `0.100000`/`0.666667` and the committed narrative records false acceptance `1.0` at the default matrix |
+
+The metric definitions follow the committed report: authorship score is the maximum final `P(H_author)` over repository-backed projects; posterior margin is mean author score minus mean non-author score; AUC is the fraction of same-candidate author/non-author score pairs ordered correctly, with ties worth `0.5`; probe-hit rate is qualifying probes divided by asked questions. Placeholder credit counts placeholder answers receiving a matched key or nonzero level; style gap is the absolute P1/P2 score difference over candidates, and fluent/nervous scores are their mean authorship scores. Mean turns counts asked-and-recorded turns before stop; accuracy requires an exact ground-truth verdict, so `Inconclusive` is not correct; author recall is genuine-author runs labelled `Author`; false accusation and missed cheater use final report verdicts in ablation 3. In the sweep, false accusation is a genuine-author run whose Chow action is `Not Author`, missed cheater is a non-author run whose action is not `Not Author`, false acceptance is a non-author run whose action is `Author`, and abstention is the fraction whose action is `Inconclusive`; ablation 4 intentionally ignores the evidence gates.
+
+| Ratio | `tau` Not Author | `tau` Author | False accusation | Missed cheater | False acceptance | Abstention |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.0000 | 0.100000 | 0.900000 | 0.000000 | 1.000000 | 0.000000 | 0.500000 |
+| 2.0000 | 0.100000 | 0.800000 | 0.000000 | 1.000000 | 0.000000 | 0.500000 |
+| 3.3333 | 0.100000 | 0.666667 | 0.000000 | 1.000000 | 1.000000 | 0.000000 |
+| 5.0000 | 0.100000 | 0.500000 | 0.000000 | 1.000000 | 1.000000 | 0.000000 |
+| 10.0000 | 0.090909 | 0.090909 | 0.000000 | 1.000000 | 1.000000 | 0.000000 |
+| 20.0000 | 0.047619 | 0.047619 | 0.000000 | 1.000000 | 1.000000 | 0.000000 |
+
+The fixed cheater posterior is `0.7311`; at the shipped default loss ratio it exceeds the Author threshold, producing false acceptance `1.000000` in the gate-free sweep. The report also states that the final evidence gates—not a posterior threshold alone—keep that case from becoming an `Author` verdict. The committed run labels `backend_requested=template`, `backend_actual=template`, and `host_class=cpu_template`; its values are deterministic synthetic proxies only, not Qwen model measurements, T4 measurements, or evidence of population-level accuracy or fairness. Model comparison is `not_run` in the committed report because no llama/GGUF/T4 head-to-head was run. A Kaggle rerun with both model files and `llama_cpp` would add a real Qwen3-8B vs Qwen2.5-7B comparison under the same persona/candidate protocol; it would not by itself establish general calibration.
+
+Reproduce the template report with:
+
+```sh
+python scripts/run_ablations.py --backend template --out-dir doc/ablations
+```
+
+The CLI flags are `--backend template|llama` (default `template`), `--model` (default `Qwen3-8B-Q4_K_M.gguf`), `--fallback-model`, `--out-dir` (default `doc/ablations`), `--fast`, and `--seed` (default `0`); `--fast` keeps the same personas and ablations but uses the first two candidates. For the model comparison, set `QWEN3_GGUF` and `QWEN25_GGUF` to the mounted primary model and fallback model paths (the fallback path should identify its first split shard), then run:
+
+```sh
+python scripts/run_ablations.py --backend llama --model "$QWEN3_GGUF" --fallback-model "$QWEN25_GGUF" --out-dir doc/ablations
+```
+
+Output iteration is sorted by candidate/persona/strategy, JSON keys are sorted, numeric values use fixed rounding, and the report omits timestamps, wall-clock durations, and absolute paths. Two runs with identical inputs must produce byte-identical Markdown and JSON. The tested boundary is explicit: template mode never loads a model; the committed model comparison remains `not_run` until llama/GGUF files are actually available.
 
 ## 7. `rank()`
 
@@ -588,7 +643,7 @@ The M6b checks passed 484 unit tests plus 86 subtests, 95 red-team tests, and 29
 | JD relevance | Detector coverage plus deterministic BM25 (`k1=1.2`, `b=0.75`) and resume-order tie-break | Embedding or LLM ranking | Pure keyword overlap only | BM25 is deterministic and requires no extra model; embeddings add dependencies and less auditable ranking |
 | Output validity | JSON Schema grammar at decode time | Parse and retry | Free text with regex | Retries cost time with no contract for retries |
 | Rank key | Ownership tier, must-have mean, three-skill mean, nice-to-have mean, Author-project share, candidate ID ascending | Weighted sum | LLM comparison | The tuple makes priority auditable; each earlier component decides first, and no free text enters the score. Repeated ranking is byte-identical. |
-| Verdict ladder | Strict Inconclusive-first order; Author requires P >= 0.85 plus a consistent level-2 answer and code evidence; Not Author requires a verified whole-project denial or P <= 0.15 with forensic and interview negatives | Posterior threshold alone | Force binary when evidence is missing | Missing or weak evidence must not become a negative claim. The six-candidate template sample had no false Not Author, but does not establish general calibration. |
+| Verdict ladder | Chow's asymmetric losses derive strict bounds `p < 0.1` for Not Author and `p > 2/3` for Author; all evidence gates remain mandatory | Posterior threshold alone | Force binary when evidence is missing | Missing or weak evidence must not become a negative claim. The template sweep shows a threshold-only false acceptance at the default matrix, which is why the independent evidence gates remain necessary; synthetic results do not establish general calibration. |
 | Calibration | Retain declared LLR priors without tuning on the six sample candidates | Fit LLRs to those six candidates | Replace the auditable rules with an unvalidated learned classifier | Avoid tuning on the same small sample used to inspect outcomes; broader labeled data is needed. |
 | Rank evidence and missing requirements | Unbacked levels become null; omitted JD requirements count as zero; first duplicate job-fit entry wins | Exclude nulls from means | Score every duplicate entry | This prevents unsupported values, omitted requirements, or duplicated rows from inflating rank; M4 tests exercise the defensive reads. |
 | Resume source | `resume.txt` only | Parse `resume.pdf` | Both, merged | Quotes resolve against the text file; PDF parsing adds risk and a dependency |
@@ -648,9 +703,9 @@ Let `z` be the project authorship log-odds and let `(q_R, q_AI)` be normalized n
 
 These likelihoods and the equal non-author priors are registered in `heuristics.py`. EIG for prior `p` and outcome likelihood columns `L` is `IG = H(p) - Σ_y P(y) H(p(·|y))` bits, with `P(y)=Σ_i p_i L_i(y)` and `p_i(y)=p_i L_i(y)/P(y)`. The selected score is `round(1.0 × IG_authorship + 0.7 × IG_level + 0.5 × IG_jobfit, 6)`. Level information uses the five-level (0–4) prior, initialized uniformly at `0.2` per level, and registered A/B/C pass/partial/fail rows `(0.60, 0.30, 0.10)`, `(0.25, 0.45, 0.30)`, and `(0.05, 0.25, 0.70)`; job-fit information uses the uniform `(1/3, 1/3, 1/3)` prior over not-discussed/discussed/covered and averages the same state likelihoods over the candidate's linked requirements. Ordinary authorship EIG uses the author likelihood and the registered non-author row `(0.34, 0.30, 0.36)` for both non-author columns, reproducing the existing two-way score. For a quirk candidate only, the policy adds `max(0, IG_3way_quirk - IG_2way_quirk)`. The three-way term uses the actual quirk rows above; the two-way comparison replaces reader and AI-assist rows by their current-share-weighted mixture in both non-author columns. This chain-rule correction adds only the information that distinguishes the two non-author hypotheses.
 
-Commitment probes revisit earlier design/evolution propositions. The log keeps at most `8` per project; a later proposition must share at least `2` technical tokens and contain a registered negation to be marked contradictory. For `ai_only`, value-of-information stopping is checked after at least `4` questions: every repository must already be on a decided side of the `0.15`/`0.85` bounds (with registered `0.0` flip margin), and every eligible remaining repository question is tested under pass/partial/fail. If no outcome changes any project's author/not-author label, and at least one such candidate was evaluated, the interview can stop. An inconclusive project or an outcome that could flip a label prevents this stop; the existing EIG/level/empty-bank stop rules remain separate.
+Commitment probes revisit earlier design/evolution propositions. The log keeps at most `8` per project; a later proposition must share at least `2` technical tokens and contain a registered negation to be marked contradictory. For `ai_only`, value-of-information stopping is checked after at least `4` questions: every repository must already be strictly outside the Chow `0.1`/`2/3` band (with registered `0.0` flip margin), and every eligible remaining repository question is tested under pass/partial/fail. If no outcome changes any project's author/not-author label, and at least one such candidate was evaluated, the interview can stop. An inconclusive project or an outcome that could flip a label prevents this stop; the existing EIG/level/empty-bank stop rules remain separate.
 
-**Trade-off and boundaries.** This adds an interpretable reader-versus-AI-assist split and targeted questions without replacing the existing author threshold or deterministic verdict ladder. The rejected alternatives are keeping a single non-author bucket and asking a fixed sequence regardless of whether another answer could change a verdict. The likelihoods are declared heuristics, not fitted probabilities; a quirk failure cannot identify AI use or prove non-authorship. Python performs all updates and stop checks. Tests cover ordinary/quirk Bayes updates, commitment contradiction and bounds, EIG ranking/correction, and the all-outcomes label-flip stop rule.
+**Trade-off and boundaries.** This adds an interpretable reader-versus-AI-assist split and targeted questions while feeding the cost-sensitive Chow rule and deterministic evidence gates. The rejected alternatives are keeping a single non-author bucket and asking a fixed sequence regardless of whether another answer could change a verdict. The likelihoods are declared heuristics, not fitted probabilities; a quirk failure cannot identify AI use or prove non-authorship. Python performs all updates and stop checks. Tests cover ordinary/quirk Bayes updates, commitment contradiction and bounds, EIG ranking/correction, and the all-outcomes label-flip stop rule.
 
 ### 14.4 Measured evidence and failure boundary
 

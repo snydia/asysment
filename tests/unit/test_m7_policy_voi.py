@@ -138,11 +138,12 @@ class ValueOfInformationStopTest(unittest.TestCase):
         self.assertTrue(state.voi_stop)
 
     def test_keeps_asking_while_an_outcome_can_flip(self):
-        # P(Author) ~ 0.90: a fail can flip the verdict.  The level belief is
+        # P(Author) ~ 0.82: above the Chow Author bound (2/3), but a fail
+        # still drops below it and flips the verdict.  The level belief is
         # left undecided so only the VoI check can stop the interview.
         belief = _fresh()
-        belief.authorship_logodds["Alpha"] = 2.2
-        self.assertAlmostEqual(belief.posterior("Alpha"), 0.900, places=3)
+        belief.authorship_logodds["Alpha"] = 1.5
+        self.assertAlmostEqual(belief.posterior("Alpha"), 0.818, places=3)
         candidate = m3help.candidate("c1")
         state = InterviewState(mode="ai_only", asked_count=4)
         self.assertFalse(
