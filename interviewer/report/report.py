@@ -7,7 +7,14 @@ caller passes the result through ``verify_reply`` before returning it.
 """
 
 from ..evidence.verify import verify_reply
-from ..heuristics import Features, constant_value, report_rows
+from ..heuristics import (
+    CHOW_BAND,
+    CHOW_SOURCE,
+    Features,
+    chow_thresholds,
+    constant_value,
+    report_rows,
+)
 from ..util.text import normalize_ws
 from .jobfit import job_fit
 from .skills import SKILL_AREAS, skill_levels
@@ -83,9 +90,8 @@ def _heuristics(state):
         features = Features()
     rows = report_rows(features)
     belief = getattr(state, "belief", None)
-    high = float(constant_value("verdict_high", 0.85))
-    low = float(constant_value("verdict_low", 0.15))
-    band = "%g / %g" % (high, low)
+    low, high = chow_thresholds()
+    band = CHOW_BAND
     for project in _projects(state):
         name = getattr(project, "name", "")
         posterior = posterior_value(belief, name)
@@ -94,9 +100,9 @@ def _heuristics(state):
             verdict = "no posterior value"
         else:
             raw_value = round(posterior, 6)
-            if posterior >= high:
+            if posterior > high:
                 verdict = "above Author bound"
-            elif posterior <= low:
+            elif posterior < low:
                 verdict = "below Not Author bound"
             else:
                 verdict = "inside Inconclusive band"
@@ -107,7 +113,7 @@ def _heuristics(state):
                 "raw_value": raw_value,
                 "threshold": band,
                 "verdict": verdict,
-                "source": "DESIGN section 6.1",
+                "source": CHOW_SOURCE,
             }
         )
         # Milestone 7 R3: the same posterior split into three hypotheses.

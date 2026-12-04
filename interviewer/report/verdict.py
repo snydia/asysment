@@ -9,7 +9,7 @@ always needs a forensic negative *and* a conversation contradiction.
 import re
 
 from ..analysis.centrality import is_demoted
-from ..heuristics import constant_value
+from ..heuristics import chow_thresholds, constant_value
 from ._evidence import (
     as_int,
     effective_level,
@@ -201,15 +201,14 @@ def project_verdict(project, belief, turns, store=None):
             )
 
     posterior = posterior_value(belief, name)
-    high = float(constant_value("verdict_high", 0.85))
-    low = float(constant_value("verdict_low", 0.15))
+    low, high = chow_thresholds()
     gate = as_int(constant_value("author_level_gate", 2), 2)
 
     # Step 4: a strong posterior, a consistent code-level answer, repository
     # evidence and no open contradiction.
     if (
         posterior is not None
-        and posterior >= high
+        and posterior > high
         and not _has_open_contradiction(project, graded)
     ):
         for turn in graded:
@@ -225,14 +224,14 @@ def project_verdict(project, belief, turns, store=None):
                     AUTHOR,
                     evidence,
                     turn.turn,
-                    "the posterior is at or above the Author bound with a "
+                    "the posterior is above the Chow Author bound with a "
                     "consistent code-level answer",
                 )
 
     # Step 5: a negative forensic channel plus a negative interview channel.
     if (
         posterior is not None
-        and posterior <= low
+        and posterior < low
         and forensic_negative(belief, name)
     ):
         for turn in graded:
@@ -244,7 +243,7 @@ def project_verdict(project, belief, turns, store=None):
                     NOT_AUTHOR,
                     evidence,
                     turn.turn,
-                    "the posterior is at or below the Not Author bound with a "
+                    "the posterior is below the Chow Not Author bound with a "
                     "forensic negative and a contradicting answer",
                 )
 

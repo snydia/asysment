@@ -4,6 +4,7 @@ The engine and report read thresholds from here; nothing that changes a reply
 or a stop decision is hard-coded in those modules (DESIGN section 6.4).
 """
 
+import math
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Optional, Tuple
 
@@ -64,6 +65,175 @@ def _constant(value, label):
 
 def _get(name):
     return lambda features: getattr(features, name)
+
+
+# ---------------------------------------------------------------------------
+# Milestone 8: Bayes-optimal cost-sensitive abstention (Chow's reject rule).
+#
+# The verdict is a three-way action: Author, Not Author, or Inconclusive
+# (abstain).  The asymmetric loss matrix below prices the two errors and the
+# two abstentions.  A correct decision costs zero:
+#
+#   L(Not Author | Author)       = loss_false_accusation = 10.0
+#   L(Author | Not Author)       = loss_missed_cheater   = 3.0
+#   L(Inconclusive | Author)     = loss_abstain_author   = 1.0
+#   L(Inconclusive | Not Author) = loss_abstain_not_author = 1.0
+#   L(correct)                   = 0.0
+#
+# A false accusation is deliberately the most expensive error: claiming that a
+# genuine author did not write their own code is worse than missing a cheater.
+# With p = P(H_author) and 1-p = P(H_reader) + P(H_ai_assist), the expected
+# risks of the three actions are
+#
+#   R(Author)       = L(Author | Not Author) * (1 - p) = 3(1 - p)
+#   R(Not Author)   = L(Not Author | Author) * p       = 10p
+#   R(Inconclusive) = L(Inconclusive | Author) * p
+#                     + L(Inconclusive | Not Author) * (1 - p) = 1
+#
+# so Author is optimal exactly when
+#   p > max(L(Author|Not Author) / (L(Not Author|Author) + L(Author|Not Author)),
+#           1 - L(Inconclusive|Author) / L(Author|Not Author))
+#     = max(3/13, 2/3) = 2/3 = 0.6667
+# and Not Author is optimal exactly when
+#   p < min(L(Author|Not Author) / (L(Not Author|Author) + L(Author|Not Author)),
+#           L(Inconclusive|Not Author) / L(Not Author|Author))
+#     = min(3/13, 1/10) = 1/10 = 0.1.
+#
+# Inconclusive is optimal in the band 0.1 <= p <= 0.6667.  The numbers are
+# derived by ``chow_thresholds()`` from the registry constants, never typed as
+# verdict magic numbers elsewhere.
+# ---------------------------------------------------------------------------
+
+LOSS_FALSE_ACCUSATION = 10.0
+LOSS_MISSED_CHEATER = 3.0
+LOSS_ABSTAIN_AUTHOR = 1.0
+LOSS_ABSTAIN_NOT_AUTHOR = 1.0
+LOSS_CORRECT = 0.0
+
+
+def chow_thresholds_for(
+    loss_false_accusation,
+    loss_missed_cheater,
+    loss_abstain_author,
+    loss_abstain_not_author,
+):
+    """Closed-form Chow bounds ``(tau_not_author, tau_author)``.
+
+    ``loss_false_accusation`` is L(Not Author | Author) and
+    ``loss_missed_cheater`` is L(Author | Not Author).  The two abstention
+    costs are L(Inconclusive | Author) and L(Inconclusive | Not Author).
+    L(correct) is zero by construction and does not appear in the formulas.
+    """
+    false_accusation = float(loss_false_accusation)
+    missed_cheater = float(loss_missed_cheater)
+    abstain_author = float(loss_abstain_author)
+    abstain_not_author = float(loss_abstain_not_author)
+    if missed_cheater <= 0.0:
+        raise ValueError("loss_missed_cheater must be positive")
+    total = false_accusation + missed_cheater
+    tau_author = max(
+        missed_cheater / total,
+        1.0 - abstain_author / missed_cheater,
+    )
+    tau_not_author = min(
+        missed_cheater / total,
+        abstain_not_author / false_accusation,
+    )
+    return (tau_not_author, tau_author)
+
+
+_CHOW_NOT_AUTHOR, _CHOW_AUTHOR = chow_thresholds_for(
+    LOSS_FALSE_ACCUSATION,
+    LOSS_MISSED_CHEATER,
+    LOSS_ABSTAIN_AUTHOR,
+    LOSS_ABSTAIN_NOT_AUTHOR,
+)
+
+
+def _bound_text(value):
+    text = ("%.4f" % float(value)).rstrip("0").rstrip(".")
+    return text or "0"
+
+
+CHOW_BAND = "%s <= p <= %s" % (_bound_text(_CHOW_NOT_AUTHOR), _bound_text(_CHOW_AUTHOR))
+CHOW_SOURCE = (
+    "Chow reject rule for the asymmetric loss matrix: "
+    "L(Not Author|Author)=10, L(Author|Not Author)=3, "
+    "L(Inconclusive|Author)=L(Inconclusive|Not Author)=1, L(correct)=0; "
+    "R(Author)=3(1-p), R(Not Author)=10p, R(Inconclusive)=1; "
+    "Author iff p>max(3/13, 2/3)=0.6667, "
+    "Not Author iff p<min(3/13, 1/10)=0.1."
+)
+
+
+def chow_thresholds():
+    """Return the derived Chow bounds ``(tau_not_author, tau_author)``.
+
+    Both values are computed from the registry loss constants by
+    ``chow_thresholds_for``; the module-level derivation above shows how
+    0.1000 and 0.6667 arise.  The pair is returned in ascending order.
+    """
+    return chow_thresholds_for(
+        constant_value("loss_false_accusation", LOSS_FALSE_ACCUSATION),
+        constant_value("loss_missed_cheater", LOSS_MISSED_CHEATER),
+        constant_value("loss_abstain_author", LOSS_ABSTAIN_AUTHOR),
+        constant_value("loss_abstain_not_author", LOSS_ABSTAIN_NOT_AUTHOR),
+    )
+
+
+def expected_risk(probability_author, action):
+    """Expected loss of one verdict action at ``p = P(Author)``.
+
+    ``action`` is ``"author"``, ``"not_author"`` or ``"inconclusive"``.
+    L(correct) is zero, so only the wrong class contributes to a verdict
+    action's risk.
+    """
+    p = float(probability_author)
+    if p < 0.0 or p > 1.0:
+        raise ValueError("probability_author must be within [0, 1]")
+    not_p = 1.0 - p
+    if action == "author":
+        return float(constant_value("loss_missed_cheater", LOSS_MISSED_CHEATER)) * not_p
+    if action == "not_author":
+        return float(constant_value("loss_false_accusation", LOSS_FALSE_ACCUSATION)) * p
+    if action == "inconclusive":
+        return float(
+            constant_value("loss_abstain_author", LOSS_ABSTAIN_AUTHOR)
+        ) * p + float(
+            constant_value("loss_abstain_not_author", LOSS_ABSTAIN_NOT_AUTHOR)
+        ) * not_p
+    raise ValueError("unknown verdict action %r" % (action,))
+
+
+def risk_optimal_action(probability_author):
+    """The minimum-risk action at ``p`` (Bayes/Chow reject rule).
+
+    Ties at a bound resolve to ``Inconclusive``: the strict inequalities above
+    are the documented rule, and an exact tie is not evidence for a claim.
+    """
+    p = float(probability_author)
+    low, high = chow_thresholds()
+    if p > high:
+        return "author"
+    if p < low:
+        return "not_author"
+    return "inconclusive"
+
+
+def _chow_ratio(value, _threshold):
+    """Describe a posterior against the derived Chow band."""
+    if value is None:
+        return "no value"
+    low, high = chow_thresholds()
+    probability = float(value)
+    state = (
+        "above Author bound"
+        if probability > high
+        else "below Not Author bound"
+        if probability < low
+        else "inside Inconclusive band"
+    )
+    return "observed %.3f, %s (%s)" % (probability, state, CHOW_BAND)
 
 
 REGISTRY = (
@@ -161,11 +331,11 @@ REGISTRY = (
     Heuristic(
         name="Posterior authorship",
         key="posterior_author_<project>",
-        threshold=0.85,
-        source="DESIGN section 6.1: Author needs P at or above 0.85; Not Author needs P at or below 0.15",
+        threshold=CHOW_BAND,
+        source=CHOW_SOURCE,
         llr={},
         compute=_get("posterior_author"),
-        describe=_ratio,
+        describe=_chow_ratio,
     ),
     Heuristic(
         name="EIG stop threshold",
@@ -211,10 +381,54 @@ CONSTANTS = (
     _add("Stop EIG low", "stop_eig_low", 0.05, "DESIGN section 5.3 stop rule 2"),
     _add("Stop EIG none", "stop_eig_none", 0.02, "DESIGN section 5.3 stop rule 4"),
     _add("Stop level probability", "stop_level_probability", 0.8, "DESIGN section 5.3 stop rule 3"),
-    _add("Verdict low bound", "verdict_low", 0.15, "DESIGN section 6.1"),
-    _add("Verdict high bound", "verdict_high", 0.85, "DESIGN section 6.1"),
-    _add("Log-odds low", "logodds_low", -1.735, "ln(0.85 / 0.15)"),
-    _add("Log-odds high", "logodds_high", 1.735, "ln(0.85 / 0.15)"),
+    _add(
+        "Loss false accusation",
+        "loss_false_accusation",
+        LOSS_FALSE_ACCUSATION,
+        "Milestone 8 Chow loss matrix: L(Not Author | Author); a false accusation costs most",
+    ),
+    _add(
+        "Loss missed cheater",
+        "loss_missed_cheater",
+        LOSS_MISSED_CHEATER,
+        "Milestone 8 Chow loss matrix: L(Author | Not Author)",
+    ),
+    _add(
+        "Loss abstain author",
+        "loss_abstain_author",
+        LOSS_ABSTAIN_AUTHOR,
+        "Milestone 8 Chow loss matrix: L(Inconclusive | Author)",
+    ),
+    _add(
+        "Loss abstain not author",
+        "loss_abstain_not_author",
+        LOSS_ABSTAIN_NOT_AUTHOR,
+        "Milestone 8 Chow loss matrix: L(Inconclusive | Not Author)",
+    ),
+    _add(
+        "Verdict low bound",
+        "verdict_low",
+        _CHOW_NOT_AUTHOR,
+        "Milestone 8: derived Chow Not Author bound min(3/13, 1/10) = 0.1",
+    ),
+    _add(
+        "Verdict high bound",
+        "verdict_high",
+        _CHOW_AUTHOR,
+        "Milestone 8: derived Chow Author bound max(3/13, 2/3) = 0.6667",
+    ),
+    _add(
+        "Log-odds low",
+        "logodds_low",
+        math.log(_CHOW_NOT_AUTHOR / (1.0 - _CHOW_NOT_AUTHOR)),
+        "Milestone 8: ln(tau_not_author / (1 - tau_not_author)) for the derived Chow bound",
+    ),
+    _add(
+        "Log-odds high",
+        "logodds_high",
+        math.log(_CHOW_AUTHOR / (1.0 - _CHOW_AUTHOR)),
+        "Milestone 8: ln(tau_author / (1 - tau_author)) for the derived Chow bound",
+    ),
     _add("Author level gate", "author_level_gate", 2, "DESIGN section 6.1 step 4"),
     _add("Rank Jaccard", "rank_jaccard", 0.5, "DESIGN section 7"),
     _add(
