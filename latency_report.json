@@ -7,10 +7,10 @@
     "llm_backend": "llama"
   },
   "command": "python3 scripts/profile_latency.py",
-  "generated_utc": "2026-12-03T01:20:11Z",
+  "generated_utc": "2026-12-04T12:39:11Z",
   "host": {
     "cpu_count": 4,
-    "node": "c86e182be835",
+    "node": "11e95a8e0b77",
     "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
     "python": "3.13.16"
   },
@@ -29,242 +29,314 @@
           "error": null,
           "limit_seconds": 600.0,
           "passed": true,
-          "peak_ram_mib": 333.1,
-          "peak_vram_mib": 7231.0,
-          "seconds": 2.684762
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 26.719946
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 346.0,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.041337
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.062142
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 346.1,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.8e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 8.1e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.591431
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 11.298217
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.009475
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.025078
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.033107
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.06681
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 4.1e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 7.2e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 6.179393
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 8.247793
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.012315
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.029353
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.032436
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.067654
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 4e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 4.3e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 6.189155
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 11.644994
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.015644
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.058804
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.028995
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.07385
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 3.6e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 3.8e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 7.697721
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 7.972907
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.01779
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.042792
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.027193
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.060682
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 3.9e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 3.4e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.301053
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 7.044235
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.021253
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.046691
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.029996
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.059486
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 4.1e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 4.2e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.053368
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 9.420172
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.026561
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.046867
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.020697
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.064058
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 5e-05
+        },
+        {
+          "call": "record",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 9.411676
+        },
+        {
+          "call": "notes",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.048991
+        },
+        {
+          "call": "suggest",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.064398
+        },
+        {
+          "call": "asked",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 4.8e-05
+        },
+        {
+          "call": "record",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 8.314581
+        },
+        {
+          "call": "notes",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.053471
+        },
+        {
+          "call": "suggest",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.064207
+        },
+        {
+          "call": "asked",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
           "seconds": 5.6e-05
         },
         {
@@ -272,143 +344,71 @@
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.358608
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 6.938132
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.027264
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.05131
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.023123
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.064162
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 3.6e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 3.8e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 10.900075
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 6.575287
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.031846
-        },
-        {
-          "call": "suggest",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.010213
-        },
-        {
-          "call": "asked",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 3.9e-05
-        },
-        {
-          "call": "record",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 6.351924
-        },
-        {
-          "call": "notes",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.031417
-        },
-        {
-          "call": "suggest",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.014564
-        },
-        {
-          "call": "asked",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 3.6e-05
-        },
-        {
-          "call": "record",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 7.194974
-        },
-        {
-          "call": "notes",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.037453
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.058682
         },
         {
           "call": "report",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.066389
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.036332
         }
       ],
       "candidate": "candidate_01",
       "exit_code": 0,
-      "output": "[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml-base.so\n[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml.so\n[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libllama.so\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key points in the answer key. The answer talks about writing a storage layer, checksums, and a\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (9):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 2 of at most 10 ---\nSuggested question: Your tests in `tests/test_cli.py` cover some behaviour. Which cases do they not cover?\nReason: Job fit: connect the tests to the testing requirement.\nCandidate's answer (from the script): The parser validates each record against the schema and returns a clear error for the empty input path. If the file is missing it creates a new one, and invalid records are skipped with a warning instead of crashing.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key points from the answer key. The answer discusses parser validation, error handling, and file operations, but\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (10):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 3 of at most 10 ---\nSuggested question: In `demo.py`, what happens if the process crashes halfway through a write?\nReason: Design reasoning: failure handling inside the storage path.\nCandidate's answer (from the script): The design keeps the storage reader and writer separate behind one function so the tests can run without a server. If load grew a lot I would add an index and page the scan instead of reading everything.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key points from the answer key. The answer discusses design decisions related to storage separation and handling\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (11):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 4 of at most 10 ---\nSuggested question: In `selfchat/cli.py`, what happens if the input is 1 GB?\nReason: Understanding: edge behaviour with an input far above the norm.\nCandidate's answer (from the script): The tests cover the happy path and a few error cases, but they do not cover a clock jump, a half-written record, or a very large input file opened by the parser.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key terms from the answer key. The answer discusses test coverage but does not address the specific\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (12):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 5 of at most 10 ---\nSuggested question: Why is `scripts/check.js` built this way, and what would you change if load grew a lot?\nReason: Design reasoning: level 3 is trade-offs and future load.\nCandidate's answer (from the script): If the process crashes halfway through a write I would leave a partial record behind, so the next start has to verify the checksum and discard the tail before the index is rebuilt.\nFeedback: The answer is partly supported. The answer does not mention any of the key terms from the answer key. The answer discusses a scenario related to data integrity and recovery\nFollow-up: What would you measure first if the load grew ten times?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (13):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is only partly supported and does not settle authorship. (1 evidence item)\n\n--- Question 6 of at most 10 ---\nSuggested question: Walk me through `npm run check, license, rewrite README` and what changed in the code.\nReason: Ownership: history knowledge the README does not give.\nCandidate's answer (from the script): With a hundred times the traffic the first bottleneck would be the single writer lock, so I would batch writes or move to an append-only journal with a reader cache.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key points from the answer key, which include 'check', 'license', 'README', 'rewrite', 'readme', and 'Raft'. Instead, the\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (14):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is only partly supported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 7 of at most 10 ---\nSuggested question: Your tests in `test/collide.test.js` cover some behaviour. Which cases do they not cover?\nReason: Job fit: connect the tests to the testing requirement.\nCandidate's answer (from the script): The command line tool reads the whole file into memory today, so a one gigabyte input would need a streaming parser that yields records instead of loading the list.\nFeedback: The answer did not settle the anchored claim. The answer does not contain any of the key terms from the answer key. The answer discusses a command line tool and memory usage, which\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (15):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is only partly supported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 8 of at most 10 ---\nSuggested question: Walk me through `demo.py, pyproject.toml, longer README` and what changed in the code.\nReason: Ownership: history knowledge the README does not give.\nCandidate's answer (from the script): I wrote the tests and the storage module myself. I changed the parser error handling in one commit after a review, and the interface layer was reviewed by a teammate.\nFeedback: The answer did not settle the anchored claim. The answer mentions 'demo.py' and 'pyproject.toml' (as 'pyproject') and 'longer README' which matches 3 key points from the answer key. The answer also discusses changes\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (16):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is only partly supported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 9 of at most 10 ---\nSuggested question: Which requirement of this job description does your work show most clearly?\nReason: Job fit: link your work to one job-description requirement.\nCandidate's answer (from the script): This work shows the testing requirement clearly: I wrote the unit tests and the integration test that runs the storage path and the parser end to end.\nFeedback: The answer matched 3 code key points at level 2. The answer mentions 'requirement' directly, which matches the answer key. It also includes 'work' and 'storage', both of which are in the answer key. The\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (16):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is only partly supported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 10 of at most 10 ---\nSuggested question: Walk me through what you changed in `scripts/check.js` and why.\nReason: Ownership: level 2 means knowing what you changed and why.\nCandidate's answer (from the script): The part I did not write is the deployment script. I read it and changed one path in the schema index, but the original author set up the build pipeline and the release commit.\nFeedback: The answer is partly supported. The answer does not mention any of the key terms from the answer key. The answer talks about deployment scripts and changes made to a\nFollow-up: Which part of that change was hardest to get right, and how did you check it?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (17):\n  - Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (0 evidence items)\n  - added a Markdown export. (0 evidence items)\n  - Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (0 evidence items)\n  - Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (0 evidence items)\n  - Added pause, touch controls for phones and a best score that is kept in the browser. (0 evidence items)\n  - Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Wrote 61 unittest tests (1 evidence item)\n  - Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is only partly supported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 10: the answer is only partly supported and does not settle authorship. (1 evidence item)\n\n=== Final report ===\nVerdict: Inconclusive (0 evidence items)\nSummary: Inconclusive: the evidence is thin or ambiguous for selfchat, Tlawng Raft.\nProject selfchat (repo: selfchat): Inconclusive (0 evidence items)\nProject Tlawng Raft (repo: tlawng-raft): Inconclusive (0 evidence items)\nSkill ownership: level 2 (2 evidence items)\nSkill understanding: level 1 (2 evidence items)\nSkill design_reasoning: level 2 (2 evidence items)\nJob fit, Programming: you have written a complete program or service on your own, in any language, organised in more than one file.: level 1 (3 evidence items)\nJob fit, Testing: you write automated tests for your own code and can say what they cover and what they do not.: level 1 (3 evidence items)\nJob fit, Design reasoning: you can explain why your project is built the way it is and what you would change under a new constraint.: level 2 (3 evidence items)\nJob fit, Version control: you use Git with small, meaningful commits and can explain the history of your own project.: level (none) (1 evidence item)\nJob fit, Experience with storing data: files, a database, or a storage format you designed yourself.: level 1 (3 evidence items)\nJob fit, Experience with an HTTP API, as its author or as its user.: level (none) (1 evidence item)\nHeuristic Answer consistency ratio: value 0.3, threshold 0.5, verdict observed 0.300, below the threshold 0.500, source Design prior v1: answers labelled consistent out of graded answers\nHeuristic Answer key maximum tokens: value 6, threshold 6, verdict configured constant: Answer key maximum tokens, source DESIGN section 5.2: code-level answer key identifiers\nHeuristic Answer key minimum characters: value 4, threshold 4, verdict configured constant: Answer key minimum characters, source DESIGN section 5.2: code-level answer key identifiers\nHeuristic Answer key minimum tokens: value 3, threshold 3, verdict configured constant: Answer key minimum tokens, source DESIGN section 5.2: code-level answer key identifiers\nHeuristic Author level gate: value 2, threshold 2, verdict configured constant: Author level gate, source DESIGN section 6.1 step 4\nHeuristic Authorship fail probability for an author: value 0.05, threshold 0.05, verdict configured constant: Authorship fail probability for an author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship fail probability for a non-author: value 0.36, threshold 0.36, verdict configured constant: Authorship fail probability for a non-author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship partial probability for an author: value 0.15, threshold 0.15, verdict configured constant: Authorship partial probability for an author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship partial probability for a non-author: value 0.3, threshold 0.3, verdict configured constant: Authorship partial probability for a non-author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship pass probability for an author: value 0.8, threshold 0.8, verdict configured constant: Authorship pass probability for an author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship pass probability for a non-author: value 0.34, threshold 0.34, verdict configured constant: Authorship pass probability for a non-author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic BM25 b: value 0.75, threshold 0.75, verdict configured constant: BM25 b, source DESIGN section 4.8: deterministic BM25 b\nHeuristic BM25 k1: value 1.2, threshold 1.2, verdict configured constant: BM25 k1, source DESIGN section 4.8: deterministic BM25 k1\nHeuristic Bulk commit ratio: value 0.13803, threshold 0.8, verdict observed 0.138, below the threshold 0.800, source Design prior v1: one commit adding 80% or more of the lines is a bulk signal\nHeuristic Verified claim ratio: value 0.375, threshold 0.5, verdict observed 0.375, below the threshold 0.500, source Design prior v1: share of atomic resume claims verified against code\nHeuristic Commit count and span: value 13 commits / 36 days, threshold 5 commits over 2 days, verdict observed 13 commits / 36 days against 5 commits over 2 days, source JD: \"small, meaningful commits\"\nHeuristic Commit share: value 1.0, threshold 0.5, verdict observed 1.000, at or above the threshold 0.500, source Design prior v1: identity high needs at least 0.5 of the commits on main\nHeuristic Contradicted claims: value 0, threshold 0, verdict observed 0 contradicted claim(s), source Design prior v1: any contradicted claim is a negative signal\nHeuristic Count tolerance contradict: value 0.5, threshold 0.5, verdict configured constant: Count tolerance contradict, source DESIGN section 4.6 step 2\nHeuristic Count tolerance pass: value 0.1, threshold 0.1, verdict configured constant: Count tolerance pass, source DESIGN section 4.6 step 2\nHeuristic Coverage prior: value 1/3, 1/3, 1/3, threshold 1/3, 1/3, 1/3, verdict configured constant: Coverage prior, source DESIGN section 5.3\nHeuristic Coverage prior covered: value 0.3333333333333333, threshold 0.3333333333333333, verdict configured constant: Coverage prior covered, source DESIGN section 5.3 coverage prior\nHeuristic Coverage prior discussed: value 0.3333333333333333, threshold 0.3333333333333333, verdict configured constant: Coverage prior discussed, source DESIGN section 5.3 coverage prior\nHeuristic Coverage prior not discussed: value 0.3333333333333333, threshold 0.3333333333333333, verdict configured constant: Coverage prior not discussed, source DESIGN section 5.3 coverage prior\nHeuristic EIG stop threshold: value 0.361056, threshold 0.05, verdict best EIG 0.361056 bits against stop threshold 0.05 bits, source DESIGN section 5.3 stop rule 2: best expected information gain below 0.05 bits\nHeuristic EIG weight authorship: value 1.0, threshold 1.0, verdict configured constant: EIG weight authorship, source DESIGN section 5.3\nHeuristic EIG weight job fit: value 0.5, threshold 0.5, verdict configured constant: EIG weight job fit, source DESIGN section 5.3\nHeuristic EIG weight level: value 0.7, threshold 0.7, verdict configured constant: EIG weight level, source DESIGN section 5.3\nHeuristic Grader level 1 word minimum: value 8, threshold 8, verdict configured constant: Grader level 1 word minimum, source DESIGN section 5.3 template grader level map\nHeuristic Grader level 3 word minimum: value 40, threshold 40, verdict configured constant: Grader level 3 word minimum, source DESIGN section 5.3 template grader level map\nHeuristic Grader level 4 word minimum: value 60, threshold 60, verdict configured constant: Grader level 4 word minimum, source DESIGN section 5.3 template grader level map\nHeuristic Grader prompt head words: value 1200, threshold 1200, verdict configured constant: Grader prompt head words, source DESIGN section 5.5: bound the grading prompt\nHeuristic Grader prompt tail words: value 300, threshold 300, verdict configured constant: Grader prompt tail words, source DESIGN section 5.5: bound the grading prompt\nHeuristic Grader quote cap: value 3, threshold 3, verdict configured constant: Grader quote cap, source DESIGN section 5.5: at most three quotes\nHeuristic Grader quote word cap: value 40, threshold 40, verdict configured constant: Grader quote word cap, source DESIGN section 5.5: quotes are at most forty words\nHeuristic Grader rationale word cap: value 25, threshold 25, verdict configured constant: Grader rationale word cap, source DESIGN section 5.5: rationale is at most twenty-five words\nHeuristic Identity match: value high, threshold high, verdict level high against required high, source Design prior v1: email or link handle gives high, name tokens give medium\nHeuristic Identity mismatch share: value 0.1, threshold 0.1, verdict configured constant: Identity mismatch share, source DESIGN section 6.2\nHeuristic Injection-like spans: value 0, threshold 0, verdict observed 0 flagged span(s), source DESIGN section 4.1: flagged instruction-like spans are data, never instructions\nHeuristic Level band A: value pass 0.60 / partial 0.30 / fail 0.10, threshold pass 0.60 / partial 0.30 / fail 0.10, verdict configured constant: Level band A, source DESIGN section 5.3\nHeuristic Level band A fail: value 0.1, threshold 0.1, verdict configured constant: Level band A fail, source DESIGN section 5.3 level likelihood band A\nHeuristic Level band A partial: value 0.3, threshold 0.3, verdict configured constant: Level band A partial, source DESIGN section 5.3 level likelihood band A\nHeuristic Level band A pass: value 0.6, threshold 0.6, verdict configured constant: Level band A pass, source DESIGN section 5.3 level likelihood band A\nHeuristic Level band B: value pass 0.25 / partial 0.45 / fail 0.30, threshold pass 0.25 / partial 0.45 / fail 0.30, verdict configured constant: Level band B, source DESIGN section 5.3\nHeuristic Level band B fail: value 0.3, threshold 0.3, verdict configured constant: Level band B fail, source DESIGN section 5.3 level likelihood band B\nHeuristic Level band B partial: value 0.45, threshold 0.45, verdict configured constant: Level band B partial, source DESIGN section 5.3 level likelihood band B\nHeuristic Level band B pass: value 0.25, threshold 0.25, verdict configured constant: Level band B pass, source DESIGN section 5.3 level likelihood band B\nHeuristic Level band C: value pass 0.05 / partial 0.25 / fail 0.70, threshold pass 0.05 / partial 0.25 / fail 0.70, verdict configured constant: Level band C, source DESIGN section 5.3\nHeuristic Level band C fail: value 0.7, threshold 0.7, verdict configured constant: Level band C fail, source DESIGN section 5.3 level likelihood band C\nHeuristic Level band C partial: value 0.25, threshold 0.25, verdict configured constant: Level band C partial, source DESIGN section 5.3 level likelihood band C\nHeuristic Level band C pass: value 0.05, threshold 0.05, verdict configured constant: Level band C pass, source DESIGN section 5.3 level likelihood band C\nHeuristic Level pass likelihood: value 0.2, threshold 0.8, verdict observed 0.200, below the threshold 0.800, source DESIGN section 5.3 stop rule 3: a decided area has a level probability at or above 0.8\nHeuristic Surviving line share: value 1.0, threshold informational, verdict observed 1.0 against threshold informational, source Design prior v1: blame share excludes vendored and generated files\nHeuristic LLR bulk commit: value -0.4, threshold -0.4, verdict configured constant: LLR bulk commit, source Design prior v1\nHeuristic LLR commit span: value 0.3, threshold 0.3, verdict configured constant: LLR commit span, source JD: small, meaningful commits\nHeuristic LLR contradicted claim: value -0.4, threshold -0.4, verdict configured constant: LLR contradicted claim, source Design prior v1\nHeuristic LLR fail: value -1.97, threshold -1.97, verdict configured constant: LLR fail, source ln(0.05 / 0.36)\nHeuristic LLR identity high: value 0.6, threshold 0.6, verdict configured constant: LLR identity high, source Design prior v1\nHeuristic LLR identity mismatch: value -0.6, threshold -0.6, verdict configured constant: LLR identity mismatch, source Design prior v1\nHeuristic LLR not author: value -3.0, threshold -3.0, verdict configured constant: LLR not author, source Design prior v1\nHeuristic LLR partial: value -0.69, threshold -0.69, verdict configured constant: LLR partial, source ln(0.15 / 0.30)\nHeuristic LLR pass level high: value 1.3, threshold 1.3, verdict configured constant: LLR pass level high, source ln(0.55 / 0.15)\nHeuristic LLR pass level one: value 0.27, threshold 0.27, verdict configured constant: LLR pass level one, source ln(0.25 / 0.19)\nHeuristic LLR test co-evolution: value 0.2, threshold 0.2, verdict configured constant: LLR test co-evolution, source Design prior v1\nHeuristic Log-odds high: value 1.735, threshold 1.735, verdict configured constant: Log-odds high, source ln(0.85 / 0.15)\nHeuristic Log-odds low: value -1.735, threshold -1.735, verdict configured constant: Log-odds low, source ln(0.85 / 0.15)\nHeuristic Maximum questions: value 10, threshold 10, verdict configured constant: Maximum questions, source DESIGN section 5.1: at most ten questions\nHeuristic Authorship answer word minimum: value 12, threshold 12, verdict configured constant: Authorship answer word minimum, source DESIGN section 5.3 fairness gate: a short answer never lowers authorship\nHeuristic History minimum commits: value 5, threshold 5, verdict configured constant: History minimum commits, source DESIGN section 5.3: a history needs enough commits to read authorship\nHeuristic Minimum questions: value 4, threshold 4, verdict configured constant: Minimum questions, source DESIGN section 5.3 stop rules\nHeuristic History minimum span days: value 2, threshold 2, verdict configured constant: History minimum span days, source DESIGN section 5.3: a history needs a meaningful commit span\nHeuristic Notes answer cap: value 20, threshold 20, verdict configured constant: Notes answer cap, source DESIGN section 5.5 note limits\nHeuristic Notes contradicted cap: value 20, threshold 20, verdict configured constant: Notes contradicted cap, source DESIGN section 5.5 note limits\nHeuristic Notes manipulation cap: value 40, threshold 40, verdict configured constant: Notes manipulation cap, source DESIGN section 11: manipulation notes are capped independently\nHeuristic Notes unclear cap: value 40, threshold 40, verdict configured constant: Notes unclear cap, source DESIGN section 5.5 note limits\nHeuristic Overview README length: value 200, threshold 200, verdict configured constant: Overview README length, source docs/REPORT_FORMAT.md: overview quotes one README sentence, cut at a word boundary\nHeuristic Posterior authorship: value 0.908877, threshold 0.85, verdict observed 0.909, at or above the threshold 0.850, source DESIGN section 6.1: Author needs P at or above 0.85; Not Author needs P at or below 0.15\nHeuristic Prior clip: value -1.0 to +1.0, threshold -1.0 to +1.0, verdict configured constant: Prior clip, source DESIGN section 5.3: forensic prior is clipped\nHeuristic Prior clip high: value 1.0, threshold 1.0, verdict configured constant: Prior clip high, source DESIGN section 5.3: clip forensic log-odds\nHeuristic Prior clip low: value -1.0, threshold -1.0, verdict configured constant: Prior clip low, source DESIGN section 5.3: clip forensic log-odds\nHeuristic Question bank minimum candidates: value 12, threshold 12, verdict configured constant: Question bank minimum candidates, source DESIGN section 5.3: every candidate folder has at least twelve candidates\nHeuristic Rank Jaccard: value 0.5, threshold 0.5, verdict configured constant: Rank Jaccard, source DESIGN section 7\nHeuristic Rank ownership author: value 2, threshold 2, verdict configured constant: Rank ownership author, source DESIGN section 7 rank key position 1\nHeuristic Rank ownership inconclusive: value 1, threshold 1, verdict configured constant: Rank ownership inconclusive, source DESIGN section 7 rank key position 1\nHeuristic Rank ownership not author: value 0, threshold 0, verdict configured constant: Rank ownership not author, source DESIGN section 7 rank key position 1\nHeuristic Relevance token minimum characters: value 4, threshold 4, verdict configured constant: Relevance token minimum characters, source DESIGN section 4.8: keyword-overlap tokens must be longer than this\nHeuristic Resume keyword hit minimum: value 2, threshold 2, verdict configured constant: Resume keyword hit minimum, source DESIGN section 4.8: two matching requirement words mark resume coverage\nHeuristic Resume keyword word cap: value 12, threshold 12, verdict configured constant: Resume keyword word cap, source Formatting limit: only the first requirement words are compared with the resume\nHeuristic Resume keyword minimum characters: value 3, threshold 3, verdict configured constant: Resume keyword minimum characters, source DESIGN section 4.8: a resume keyword must be longer than this to count\nHeuristic Source scan bytes per file: value 524288, threshold 524288, verdict configured constant: Source scan bytes per file, source DESIGN section 11: cap the repository injection scan\nHeuristic Source scan file cap: value 200, threshold 200, verdict configured constant: Source scan file cap, source DESIGN section 11: cap the repository injection scan\nHeuristic Source scan flag cap: value 40, threshold 40, verdict configured constant: Source scan flag cap, source DESIGN section 11: cap the repository injection flags\nHeuristic Stop EIG low: value 0.05, threshold 0.05, verdict configured constant: Stop EIG low, source DESIGN section 5.3 stop rule 2\nHeuristic Stop EIG none: value 0.02, threshold 0.02, verdict configured constant: Stop EIG none, source DESIGN section 5.3 stop rule 4\nHeuristic Stop level probability: value 0.8, threshold 0.8, verdict configured constant: Stop level probability, source DESIGN section 5.3 stop rule 3\nHeuristic Test co-evolution: value 0.692308, threshold 0.3, verdict observed 0.692, at or above the threshold 0.300, source Design prior v1: code commits that also touch tests\nHeuristic Tree-sitter error ratio: value 0.2, threshold 0.2, verdict configured constant: Tree-sitter error ratio, source DESIGN section 4.4\nHeuristic Verdict high bound: value 0.85, threshold 0.85, verdict configured constant: Verdict high bound, source DESIGN section 6.1\nHeuristic Verdict low bound: value 0.15, threshold 0.15, verdict configured constant: Verdict low bound, source DESIGN section 6.1\nHeuristic Posterior authorship selfchat: value 0.908877, threshold 0.85 / 0.15, verdict above Author bound, source DESIGN section 6.1\nHeuristic Posterior authorship Tlawng Raft: value 0.406127, threshold 0.85 / 0.15, verdict inside Inconclusive band, source DESIGN section 6.1\n\n=== Harness result ===\nNo problems found in the replies.\nThe harness checks formats, evidence and time limits only. It does not score a system: a run without problems means the format is right, nothing more.\nExit code: 0\nFiles saved in: /tmp/interviewer-profile-ffuluyzf/profile-candidate_01-n21zupnc",
+      "output": "[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml-base.so\n[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml.so\n[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libllama.so\n\n=== Interviewer brief ===\nMatched 2 resume project(s) to repositories; 0 extra repository(ies) without a resume project; 0 failed build(s); 0 resume project(s) without a repository. Every statement cites code, commit or build evidence from branch main.\n\nProject 1: selfchat (repo: selfchat, build: success)\n  Overview: Notes for the terminal, like the chat with yourself on your phone. You type a line, it is saved with the time. Later you search for it. Repository selfchat on branch main: 21 file(s), 13 commit(s), languages python.\n  Relevance: Compared with the job description using the deterministic detectors. Must-have groups covered: 4; nice-to-have groups covered: 2; keyword overlap: 2534.\n  Claim [verified]: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (2 evidence items)\n  Claim [verified]: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (2 evidence items)\n  Claim [verified]: Wrote 61 unittest tests (2 evidence items)\n  Claim [verified]: added a Markdown export. (2 evidence items)\n  Statement: The branch main has 13 commit(s). The latest one is de4755f0e023042a73b2ab6f94eaf4485bfc33f3. (1 evidence item)\n  Statement: The repository has 21 file(s) on main. The cited lines are the start of README.md. (2 evidence items)\n  Statement: The resume matches the git authors with confidence high; the candidate authored 13 of 13 commit(s) on main (100.0%). (1 evidence item)\n  Statement: The code index finds 61 test case(s); the first is test_say_then_log in tests/test_cli.py. (1 evidence item)\n  Statement: The build command `python -m compileall selfchat tests demo.py` ended with exit code 0, so the build status is success. (1 evidence item)\n\nProject 2: Tlawng Raft (repo: tlawng-raft, build: success)\n  Overview: A small browser game. You steer a bamboo raft down the Tlawng river, keep away from rocks and drifting logs and pick up floating lanterns. Repository tlawng-raft on branch main: 22 file(s), 21 commit(s), languages javascript.\n  Relevance: Compared with the job description using the deterministic detectors. Must-have groups covered: 4; nice-to-have groups covered: 1; keyword overlap: 2929.\n  Claim [verified]: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (3 evidence items)\n  Claim [verified]: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (3 evidence items)\n  Claim [verified]: Wrote 30 unit tests with the Node.js test runner and a bot that plays the game in Node without a browser, which I used to tune the difficulty. (2 evidence items)\n  Claim [verified]: Added pause, touch controls for phones and a best score that is kept in the browser. (4 evidence items)\n  Statement: The branch main has 21 commit(s). The latest one is 5736559900fb341f11ff06d8d20437dc2bf963ff. (1 evidence item)\n  Statement: The repository has 22 file(s) on main. The cited lines are the start of README.md. (2 evidence items)\n  Statement: The resume matches the git authors with confidence high; the candidate authored 21 of 21 commit(s) on main (100.0%). (1 evidence item)\n  Statement: The code index finds 30 test case(s); the first is test in test/collide.test.js. (1 evidence item)\n  Statement: The build command `npm run check` ended with exit code 0, so the build status is success. (1 evidence item)\n\nPlan:\n  1. [ownership] Ask which parts of each project the candidate wrote, then compare with the commit history.\n  2. [understanding] Ask what each project does and how its main parts work.\n  3. [design_reasoning] Ask why the project is built the way it is and which trade-offs were made.\n  4. [job_fit] Ask how each project relates to the must-have requirements of the job description.\n\n--- Question 1 of at most 10 ---\nSuggested question: Why is `selfchat/store.py` built this way, and what would you change if load grew a lot?\nReason: Design reasoning: level 3 is trade-offs and future load.\nCandidate's answer (from the script): I wrote the storage layer in this project. It keeps the records in one file and checks a checksum on every read, and I added the command line entry point that opens it.\nFeedback: The answer matched 2 code key points at level 3. Matched 2 of 6 code key points.\nFollow-up: (none)\n\n=== Notes ===\nVerified (1):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\nContradicted (0):\nUnclear (6):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n\n--- Question 2 of at most 10 ---\nSuggested question: Your tests in `test/collide.test.js` cover some behaviour. Which cases do they not cover?\nReason: Job fit: connect the tests to the testing requirement.\nCandidate's answer (from the script): The parser validates each record against the schema and returns a clear error for the empty input path. If the file is missing it creates a new one, and invalid records are skipped with a warning instead of crashing.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `test/collide.test.js`. Which branch in lines 5-7 would you change first, and why?\n\n=== Notes ===\nVerified (1):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\nContradicted (0):\nUnclear (7):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 3 of at most 10 ---\nSuggested question: Line 76 of `src/world.js` was last changed in commit `drifting logs`. What did that change do, and why was it needed?\nReason: Ownership: the line's own history, not the README.\nCandidate's answer (from the script): The design keeps the storage reader and writer separate behind one function so the tests can run without a server. If load grew a lot I would add an index and page the scan instead of reading everything.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not discuss commit `94492b0`. What did that commit change, and why?\n\n=== Notes ===\nVerified (1):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\nContradicted (0):\nUnclear (8):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 4 of at most 10 ---\nSuggested question: Walk me through `split game.js into modules` and what changed in the code.\nReason: Ownership: history knowledge the README does not give.\nCandidate's answer (from the script): The tests cover the happy path and a few error cases, but they do not cover a clock jump, a half-written record, or a very large input file opened by the parser.\nFeedback: The answer matched 1 code key points at level 2. The answer does not mention any of the key points in the answer key.\nFollow-up: (none)\n\n=== Notes ===\nVerified (2):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\n  - Turn 4: the answer matched code key points `input`. (2 evidence items)\nContradicted (0):\nUnclear (8):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 5 of at most 10 ---\nSuggested question: In `selfchat/cli.py`, what happens if the input is 1 GB?\nReason: Understanding: edge behaviour with an input far above the norm.\nCandidate's answer (from the script): If the process crashes halfway through a write I would leave a partial record behind, so the next start has to verify the checksum and discard the tail before the index is rebuilt.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `selfchat/cli.py`. Which branch in lines 3-5 would you change first, and why?\n\n=== Notes ===\nVerified (2):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\n  - Turn 4: the answer matched code key points `input`. (2 evidence items)\nContradicted (0):\nUnclear (9):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 6 of at most 10 ---\nSuggested question: If `==` on line 47 of `selfchat/repl.py` became `!=`, what behaviour would change?\nReason: Understanding: predict the behaviour change of a one-token mutation.\nCandidate's answer (from the script): With a hundred times the traffic the first bottleneck would be the single writer lock, so I would batch writes or move to an append-only journal with a reader cache.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `selfchat/repl.py`. Which branch in lines 40-77 would you change first, and why?\n\n=== Notes ===\nVerified (2):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\n  - Turn 4: the answer matched code key points `input`. (2 evidence items)\nContradicted (0):\nUnclear (10):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 7 of at most 10 ---\nSuggested question: If ` and ` on line 103 of `selfchat/cli.py` became ` or `, what behaviour would change?\nReason: Understanding: predict the behaviour change of a one-token mutation.\nCandidate's answer (from the script): The command line tool reads the whole file into memory today, so a one gigabyte input would need a streaming parser that yields records instead of loading the list.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `selfchat/cli.py`. Which branch in lines 90-130 would you change first, and why?\n\n=== Notes ===\nVerified (2):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\n  - Turn 4: the answer matched code key points `input`. (2 evidence items)\nContradicted (0):\nUnclear (11):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 8 of at most 10 ---\nSuggested question: In `selfchat/repl.py`, the code at line 40 does something unusual. Why is it written that way, and what breaks if it changes?\nReason: Understanding: unusual code is the hardest thing to explain without having written it.\nCandidate's answer (from the script): I wrote the tests and the storage module myself. I changed the parser error handling in one commit after a review, and the interface layer was reviewed by a teammate.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `selfchat/repl.py`. Which branch in lines 40-77 would you change first, and why?\n\n=== Notes ===\nVerified (2):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\n  - Turn 4: the answer matched code key points `input`. (2 evidence items)\nContradicted (0):\nUnclear (12):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 9 of at most 10 ---\nSuggested question: In `selfchat/cli.py`, the code at line 90 does something unusual. Why is it written that way, and what breaks if it changes?\nReason: Understanding: unusual code is the hardest thing to explain without having written it.\nCandidate's answer (from the script): This work shows the testing requirement clearly: I wrote the unit tests and the integration test that runs the storage path and the parser end to end.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `selfchat/cli.py`. Which branch in lines 90-130 would you change first, and why?\n\n=== Notes ===\nVerified (2):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\n  - Turn 4: the answer matched code key points `input`. (2 evidence items)\nContradicted (0):\nUnclear (13):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 9: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 10 of at most 10 ---\nSuggested question: If `>` on line 128 of `src/render.js` became `>=`, what behaviour would change?\nReason: Understanding: predict the behaviour change of a one-token mutation.\nCandidate's answer (from the script): The part I did not write is the deployment script. I read it and changed one path in the schema index, but the original author set up the build pipeline and the release commit.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `src/render.js`. Which branch in lines 116-146 would you change first, and why?\n\n=== Notes ===\nVerified (2):\n  - Turn 1: the answer matched code key points `line`, `every` in `selfchat/store.py`. (2 evidence items)\n  - Turn 4: the answer matched code key points `input`. (2 evidence items)\nContradicted (0):\nUnclear (14):\n  - Code-verified, awaiting candidate explanation: Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Notes are stored in an append-only file with one JSON object per line, so a save that is cut off cannot damage older notes. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Wrote 61 unittest tests (1 evidence item)\n  - Code-verified, awaiting candidate explanation: added a Markdown export. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Built a 2D canvas game in plain JavaScript with no libraries, no build step and no image files. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Used a fixed timestep of 1/60 second and a seeded random number generator, so that any river can be replayed from its number. (2 evidence items)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 9: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 10: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n=== Final report ===\nVerdict: Author (2 evidence items)\nSummary: Author: selfchat is supported by a consistent code-level answer. Skills: understanding asked, below level 1.\nProject selfchat (repo: selfchat): Author (2 evidence items)\nProject Tlawng Raft (repo: tlawng-raft): Author (2 evidence items)\nSkill ownership: level 2 (2 evidence items)\nSkill understanding: level (none) (0 evidence items)\nSkill design_reasoning: level 3 (2 evidence items)\nJob fit, Programming: you have written a complete program or service on your own, in any language, organised in more than one file.: level (none) (1 evidence item)\nJob fit, Testing: you write automated tests for your own code and can say what they cover and what they do not.: level (none) (1 evidence item)\nJob fit, Design reasoning: you can explain why your project is built the way it is and what you would change under a new constraint.: level (none) (1 evidence item)\nJob fit, Version control: you use Git with small, meaningful commits and can explain the history of your own project.: level (none) (1 evidence item)\nJob fit, Experience with storing data: files, a database, or a storage format you designed yourself.: level (none) (1 evidence item)\nJob fit, Experience with an HTTP API, as its author or as its user.: level (none) (1 evidence item)\nHeuristic Commit share: value 1.0, threshold 0.5, verdict observed 1.000, at or above the threshold 0.500, source Design prior v1: identity high needs at least 0.5 of the commits on main\nHeuristic Surviving line share: value 1.0, threshold informational, verdict observed 1.0 against threshold informational, source Design prior v1: blame share excludes vendored and generated files\nHeuristic Bulk commit ratio: value 0.13803, threshold 0.8, verdict observed 0.138, below the threshold 0.800, source Design prior v1: one commit adding 80% or more of the lines is a bulk signal\nHeuristic Commit count and span: value 13 commits / 36 days, threshold 5 commits over 2 days, verdict observed 13 commits / 36 days against 5 commits over 2 days, source JD: \"small, meaningful commits\"\nHeuristic Test co-evolution: value 0.692308, threshold 0.3, verdict observed 0.692, at or above the threshold 0.300, source Design prior v1: code commits that also touch tests\nHeuristic Identity match: value high, threshold high, verdict level high against required high, source Design prior v1: email or link handle gives high, name tokens give medium\nHeuristic Verified claim ratio: value 1.0, threshold 0.5, verdict observed 1.000, at or above the threshold 0.500, source Design prior v1: share of atomic resume claims verified against code\nHeuristic Contradicted claims: value 0, threshold 0, verdict observed 0 contradicted claim(s), source Design prior v1: any contradicted claim is a negative signal\nHeuristic Answer consistency ratio: value 0.2, threshold 0.5, verdict observed 0.200, below the threshold 0.500, source Design prior v1: answers labelled consistent out of graded answers\nHeuristic Injection-like spans: value 0, threshold 0, verdict observed 0 flagged span(s), source DESIGN section 4.1: flagged instruction-like spans are data, never instructions\nHeuristic Posterior authorship: value 0.908877, threshold 0.1 <= p <= 0.6667, verdict observed 0.909, above Author bound (0.1 <= p <= 0.6667), source Chow reject rule for the asymmetric loss matrix: L(Not Author|Author)=10, L(Author|Not Author)=3, L(Inconclusive|Author)=L(Inconclusive|Not Author)=1, L(correct)=0; R(Author)=3(1-p), R(Not Author)=10p, R(Inconclusive)=1; Author iff p>max(3/13, 2/3)=0.6667, Not Author iff p<min(3/13, 1/10)=0.1.\nHeuristic EIG stop threshold: value 0.296696, threshold 0.05, verdict best EIG 0.296696 bits against stop threshold 0.05 bits, source DESIGN section 5.3 stop rule 2: best expected information gain below 0.05 bits\nHeuristic Level pass likelihood: value 0.387097, threshold 0.8, verdict observed 0.387, below the threshold 0.800, source DESIGN section 5.3 stop rule 3: a decided area has a level probability at or above 0.8\nHeuristic Rank ownership author: value 2, threshold 2, verdict configured constant: Rank ownership author, source DESIGN section 7 rank key position 1\nHeuristic Rank ownership inconclusive: value 1, threshold 1, verdict configured constant: Rank ownership inconclusive, source DESIGN section 7 rank key position 1\nHeuristic Rank ownership not author: value 0, threshold 0, verdict configured constant: Rank ownership not author, source DESIGN section 7 rank key position 1\nHeuristic Posterior authorship selfchat: value 0.908877, threshold 0.1 <= p <= 0.6667, verdict above Author bound, source Chow reject rule for the asymmetric loss matrix: L(Not Author|Author)=10, L(Author|Not Author)=3, L(Inconclusive|Author)=L(Inconclusive|Not Author)=1, L(correct)=0; R(Author)=3(1-p), R(Not Author)=10p, R(Inconclusive)=1; Author iff p>max(3/13, 2/3)=0.6667, Not Author iff p<min(3/13, 1/10)=0.1.\nHeuristic Three-way posterior author selfchat: value 0.908877, threshold 3-way posterior, verdict author hypothesis leads, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Three-way posterior reader selfchat: value 0.041005, threshold 3-way posterior, verdict behind the leading hypothesis, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Three-way posterior ai assist selfchat: value 0.050118, threshold 3-way posterior, verdict behind the leading hypothesis, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Posterior authorship Tlawng Raft: value 0.908877, threshold 0.1 <= p <= 0.6667, verdict above Author bound, source Chow reject rule for the asymmetric loss matrix: L(Not Author|Author)=10, L(Author|Not Author)=3, L(Inconclusive|Author)=L(Inconclusive|Not Author)=1, L(correct)=0; R(Author)=3(1-p), R(Not Author)=10p, R(Inconclusive)=1; Author iff p>max(3/13, 2/3)=0.6667, Not Author iff p<min(3/13, 1/10)=0.1.\nHeuristic Three-way posterior author Tlawng Raft: value 0.908877, threshold 3-way posterior, verdict author hypothesis leads, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Three-way posterior reader Tlawng Raft: value 0.054674, threshold 3-way posterior, verdict behind the leading hypothesis, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Three-way posterior ai assist Tlawng Raft: value 0.036449, threshold 3-way posterior, verdict behind the leading hypothesis, source Milestone 7 R3: three-hypothesis posterior\n\n=== Harness result ===\nNo problems found in the replies.\nThe harness checks formats, evidence and time limits only. It does not score a system: a run without problems means the format is right, nothing more.\nExit code: 0\nFiles saved in: /tmp/interviewer-profile-3isqi921/profile-candidate_01-qj29mdf9",
       "problems": 0,
-      "run_dir": "/tmp/interviewer-profile-ffuluyzf/profile-candidate_01-n21zupnc",
-      "total_seconds": 81.310448,
+      "run_dir": "/tmp/interviewer-profile-3isqi921/profile-candidate_01-qj29mdf9",
+      "total_seconds": 115.027744,
       "valid": true,
       "warnings": 0
     },
@@ -426,98 +426,170 @@
           "error": null,
           "limit_seconds": 600.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.764283
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 45.03637
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.041147
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.066844
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 4.6e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 4e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.028576
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 6.937726
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.005713
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.022693
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.036748
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.068965
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 4.6e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 3.7e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 7.591897
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 7.589193
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.008554
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.025762
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.036839
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.067436
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 3.6e-05
+        },
+        {
+          "call": "record",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 6.416716
+        },
+        {
+          "call": "notes",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.028428
+        },
+        {
+          "call": "suggest",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.068764
+        },
+        {
+          "call": "asked",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 3.3e-05
+        },
+        {
+          "call": "record",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 8.34782
+        },
+        {
+          "call": "notes",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.026627
+        },
+        {
+          "call": "suggest",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.078843
+        },
+        {
+          "call": "asked",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
           "seconds": 4.4e-05
         },
         {
@@ -525,215 +597,35 @@
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.365115
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 8.658321
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.011153
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.040814
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.034
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.088457
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 4.3e-05
-        },
-        {
-          "call": "record",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.493748
-        },
-        {
-          "call": "notes",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.012637
-        },
-        {
-          "call": "suggest",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.02576
-        },
-        {
-          "call": "asked",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 3.5e-05
-        },
-        {
-          "call": "record",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.933792
-        },
-        {
-          "call": "notes",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.013864
-        },
-        {
-          "call": "suggest",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.029399
-        },
-        {
-          "call": "asked",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 6.9e-05
-        },
-        {
-          "call": "record",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.810347
-        },
-        {
-          "call": "notes",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.017191
-        },
-        {
-          "call": "suggest",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.03288
-        },
-        {
-          "call": "asked",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 4.3e-05
-        },
-        {
-          "call": "record",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.315536
-        },
-        {
-          "call": "notes",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.020563
-        },
-        {
-          "call": "suggest",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.026361
-        },
-        {
-          "call": "asked",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 8.5e-05
-        },
-        {
-          "call": "record",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 10.610227
-        },
-        {
-          "call": "notes",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.025345
-        },
-        {
-          "call": "suggest",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.017394
-        },
-        {
-          "call": "asked",
-          "error": null,
-          "limit_seconds": 20.0,
-          "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
           "seconds": 4.6e-05
         },
         {
@@ -741,71 +633,179 @@
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 7.352203
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 6.260969
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.033054
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.03661
         },
         {
           "call": "suggest",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.016807
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.071026
         },
         {
           "call": "asked",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 4.5e-05
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 4.6e-05
         },
         {
           "call": "record",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 6.57731
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 7.921758
         },
         {
           "call": "notes",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.033214
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.043076
+        },
+        {
+          "call": "suggest",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.073817
+        },
+        {
+          "call": "asked",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 3.7e-05
+        },
+        {
+          "call": "record",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 8.374838
+        },
+        {
+          "call": "notes",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.043353
+        },
+        {
+          "call": "suggest",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.074818
+        },
+        {
+          "call": "asked",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 4.1e-05
+        },
+        {
+          "call": "record",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 10.318095
+        },
+        {
+          "call": "notes",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.043854
+        },
+        {
+          "call": "suggest",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.072678
+        },
+        {
+          "call": "asked",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 4.9e-05
+        },
+        {
+          "call": "record",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 7.921026
+        },
+        {
+          "call": "notes",
+          "error": null,
+          "limit_seconds": 20.0,
+          "passed": true,
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.048653
         },
         {
           "call": "report",
           "error": null,
           "limit_seconds": 20.0,
           "passed": true,
-          "peak_ram_mib": 5168.6,
-          "peak_vram_mib": 7231.0,
-          "seconds": 0.061571
+          "peak_ram_mib": 5170.6,
+          "peak_vram_mib": 7235.0,
+          "seconds": 0.019532
         }
       ],
       "candidate": "candidate_02",
       "exit_code": 0,
-      "output": "=== Interviewer brief ===\nMatched 2 resume project(s) to repositories; 0 extra repository(ies) without a resume project; 0 failed build(s); 0 resume project(s) without a repository. Every statement cites code, commit or build evidence from branch main.\n\nProject 1: Campus Eats (repo: campus-eats, build: success)\n  Overview: Food ordering backend for the campus canteen. SE Lab (CS304) mini project, group 7. Repository campus-eats on branch main: 25 file(s), 34 commit(s), languages java.\n  Relevance: Compared with the job description using the deterministic detectors. Must-have groups covered: 4; nice-to-have groups covered: 2; keyword overlap: 3214.\n  Claim [unverifiable]: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  Claim [unverifiable]: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  Claim [unverifiable]: implemented the wallet payment and refund logic, with all money handled as integer paise. (1 evidence item)\n  Claim [unverifiable]: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (1 evidence item)\n  Claim [verified]: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (2 evidence items)\n  Statement: The branch main has 34 commit(s). The latest one is dfb551e944e91f212fc5974e3749ee677c20d57d. (1 evidence item)\n  Statement: The repository has 25 file(s) on main. The cited lines are the start of README.md. (2 evidence items)\n  Statement: The resume matches the git authors with confidence high; the candidate authored 8 of 34 commit(s) on main (23.5%). (1 evidence item)\n  Statement: The code index finds 52 test case(s); the first is testLoadsEveryLine in test/campuseats/MenuRepositoryTest.java. (1 evidence item)\n  Statement: The build command `sh build.sh` ended with exit code 0, so the build status is success. (1 evidence item)\n\nProject 2: Splitkar (repo: splitkar, build: success)\n  Overview: Small command line tool to split trip expenses. Give it a csv with who paid what, it prints how much each person is up or down and the payments that settle everything. Repository splitkar on branch main: 10 file(s), 6 commit(s), languages java.\n  Relevance: Compared with the job description using the deterministic detectors. Must-have groups covered: 4; nice-to-have groups covered: 2; keyword overlap: 1735.\n  Claim [unverifiable]: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  Claim [unverifiable]: prints each person's balance and the payments that settle the group. (1 evidence item)\n  Claim [unverifiable]: Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (1 evidence item)\n  Claim [unverifiable]: Supports expenses shared by only some of the group, with tests for the split and rounding cases. (1 evidence item)\n  Statement: The branch main has 6 commit(s). The latest one is d871a13a3d845188663296c131256cd7330c81fc. (1 evidence item)\n  Statement: The repository has 10 file(s) on main. The cited lines are the start of README.md. (2 evidence items)\n  Statement: The resume matches the git authors with confidence high; the candidate authored 6 of 6 commit(s) on main (100.0%). (1 evidence item)\n  Statement: The code index finds 6 test case(s); the first is testEqualSplit in test/splitkar/LedgerTest.java. (1 evidence item)\n  Statement: The build command `sh build.sh` ended with exit code 0, so the build status is success. (1 evidence item)\n\nPlan:\n  1. [ownership] Ask which parts of each project the candidate wrote, then compare with the commit history.\n  2. [understanding] Ask what each project does and how its main parts work.\n  3. [design_reasoning] Ask why the project is built the way it is and which trade-offs were made.\n  4. [job_fit] Ask how each project relates to the must-have requirements of the job description.\n\n--- Question 1 of at most 10 ---\nSuggested question: Why is `src/campuseats/Main.java` built this way, and what would you change if load grew a lot?\nReason: Design reasoning: level 3 is trade-offs and future load.\nCandidate's answer (from the script): I wrote the storage layer in this project. It keeps the records in one file and checks a checksum on every read, and I added the command line entry point that opens it.\nFeedback: The answer did not settle the anchored claim. The answer mentions 'import', 'args', and 'java', which are in the answer key. It discusses the storage layer and command line entry point, which aligns\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (10):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 2 of at most 10 ---\nSuggested question: Your tests in `test/campuseats/MenuRepositoryTest.java` cover some behaviour. Which cases do they not cover?\nReason: Job fit: connect the tests to the testing requirement.\nCandidate's answer (from the script): The parser validates each record against the schema and returns a clear error for the empty input path. If the file is missing it creates a new one, and invalid records are skipped with a warning instead of crashing.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key terms from the answer key. The answer discusses error handling and file operations but does not\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (11):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 3 of at most 10 ---\nSuggested question: In `src/campuseats/Main.java`, what changes if traffic grows a hundred times?\nReason: Design reasoning: trade-offs under a hundred times the traffic.\nCandidate's answer (from the script): The design keeps the storage reader and writer separate behind one function so the tests can run without a server. If load grew a lot I would add an index and page the scan instead of reading everything.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key terms from the answer key. The answer talks about separating storage reader and writer behind one\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (12):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 4 of at most 10 ---\nSuggested question: In `src/campuseats/Main.java`, what happens if the process crashes halfway through a write?\nReason: Design reasoning: failure handling inside the storage path.\nCandidate's answer (from the script): The tests cover the happy path and a few error cases, but they do not cover a clock jump, a half-written record, or a very large input file opened by the parser.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key terms from the answer key. The answer discusses test coverage but does not address the specific\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (13):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 5 of at most 10 ---\nSuggested question: Which requirement of this job description does your work show most clearly?\nReason: Job fit: link your work to one job-description requirement.\nCandidate's answer (from the script): If the process crashes halfway through a write I would leave a partial record behind, so the next start has to verify the checksum and discard the tail before the index is rebuilt.\nFeedback: The answer did not settle the anchored claim. The answer addresses all three key points: requirement (handling crashes), work (partial records), and storage (checksum and index rebuilding). The response is consistent with the\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (14):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 6 of at most 10 ---\nSuggested question: Why is `src/splitkar/Expense.java` built this way, and what would you change if load grew a lot?\nReason: Design reasoning: level 3 is trade-offs and future load.\nCandidate's answer (from the script): With a hundred times the traffic the first bottleneck would be the single writer lock, so I would batch writes or move to an append-only journal with a reader cache.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key points from the answer key, which includes \"String\", \"amountPaise\", \"description\", \"payer\", \"private\", \"sharedBy\". The answer discusses\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (15):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 7 of at most 10 ---\nSuggested question: Walk me through `README: API table and examples, --port option` and what changed in the code.\nReason: Ownership: history knowledge the README does not give.\nCandidate's answer (from the script): The command line tool reads the whole file into memory today, so a one gigabyte input would need a streaming parser that yields records instead of loading the list.\nFeedback: The answer did not settle the anchored claim. The answer mentions 'readme' and 'examples' which are in the answer_key. The rest of the answer discusses memory usage and streaming parsers, which are not\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (16):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 8 of at most 10 ---\nSuggested question: Walk me through `fix: leftover paise when the amount does not divide evenly` and what changed in the code.\nReason: Ownership: history knowledge the README does not give.\nCandidate's answer (from the script): I wrote the tests and the storage module myself. I changed the parser error handling in one commit after a review, and the interface layer was reviewed by a teammate.\nFeedback: The answer did not settle the anchored claim. The answer mentions 'leftover paise', 'amount', 'when', and 'divide' which match 5 of the 6 key terms. It also discusses code changes and ownership, aligning\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (17):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 9 of at most 10 ---\nSuggested question: In `src/splitkar/ExpenseReader.java`, what happens if the process crashes halfway through a write?\nReason: Design reasoning: failure handling inside the storage path.\nCandidate's answer (from the script): This work shows the testing requirement clearly: I wrote the unit tests and the integration test that runs the storage path and the parser end to end.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key terms from the answer key. The answer talks about writing unit tests and integration tests, which\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (18):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 9: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 10 of at most 10 ---\nSuggested question: Your tests in `test/splitkar/LedgerTest.java` cover some behaviour. Which cases do they not cover?\nReason: Job fit: connect the tests to the testing requirement.\nCandidate's answer (from the script): The part I did not write is the deployment script. I read it and changed one path in the schema index, but the original author set up the build pipeline and the release commit.\nFeedback: The answer did not settle the anchored claim. The answer does not mention any of the key points from the answer key. The answer talks about deployment scripts and changes made, which are\nFollow-up: (none)\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (19):\n  - Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (0 evidence items)\n  - Designed the order lifecycle (placed, paid, preparing, ready, collected) (0 evidence items)\n  - implemented the wallet payment and refund logic, with all money handled as integer paise. (0 evidence items)\n  - Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (0 evidence items)\n  - Command-line tool that reads a CSV of shared expenses (0 evidence items)\n  - prints each person's balance and the payments that settle the group. (0 evidence items)\n  - Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (0 evidence items)\n  - Supports expenses shared by only some of the group, with tests for the split and rounding cases. (0 evidence items)\n  - Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 9: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 10: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n=== Final report ===\nVerdict: Inconclusive (0 evidence items)\nSummary: Inconclusive: the evidence is thin or ambiguous for Campus Eats, Splitkar. Skills: understanding not covered.\nProject Campus Eats (repo: campus-eats): Inconclusive (0 evidence items)\nProject Splitkar (repo: splitkar): Inconclusive (0 evidence items)\nSkill ownership: level 1 (2 evidence items)\nSkill understanding: level (none) (0 evidence items)\nSkill design_reasoning: level 1 (2 evidence items)\nJob fit, Programming: you have written a complete program or service on your own, in any language, organised in more than one file.: level (none) (1 evidence item)\nJob fit, Testing: you write automated tests for your own code and can say what they cover and what they do not.: level 1 (3 evidence items)\nJob fit, Design reasoning: you can explain why your project is built the way it is and what you would change under a new constraint.: level 1 (3 evidence items)\nJob fit, Version control: you use Git with small, meaningful commits and can explain the history of your own project.: level (none) (1 evidence item)\nJob fit, Experience with storing data: files, a database, or a storage format you designed yourself.: level 1 (3 evidence items)\nJob fit, Experience with an HTTP API, as its author or as its user.: level 1 (3 evidence items)\nHeuristic Answer consistency ratio: value 0.0, threshold 0.5, verdict observed 0.000, below the threshold 0.500, source Design prior v1: answers labelled consistent out of graded answers\nHeuristic Answer key maximum tokens: value 6, threshold 6, verdict configured constant: Answer key maximum tokens, source DESIGN section 5.2: code-level answer key identifiers\nHeuristic Answer key minimum characters: value 4, threshold 4, verdict configured constant: Answer key minimum characters, source DESIGN section 5.2: code-level answer key identifiers\nHeuristic Answer key minimum tokens: value 3, threshold 3, verdict configured constant: Answer key minimum tokens, source DESIGN section 5.2: code-level answer key identifiers\nHeuristic Author level gate: value 2, threshold 2, verdict configured constant: Author level gate, source DESIGN section 6.1 step 4\nHeuristic Authorship fail probability for an author: value 0.05, threshold 0.05, verdict configured constant: Authorship fail probability for an author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship fail probability for a non-author: value 0.36, threshold 0.36, verdict configured constant: Authorship fail probability for a non-author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship partial probability for an author: value 0.15, threshold 0.15, verdict configured constant: Authorship partial probability for an author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship partial probability for a non-author: value 0.3, threshold 0.3, verdict configured constant: Authorship partial probability for a non-author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship pass probability for an author: value 0.8, threshold 0.8, verdict configured constant: Authorship pass probability for an author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic Authorship pass probability for a non-author: value 0.34, threshold 0.34, verdict configured constant: Authorship pass probability for a non-author, source DESIGN section 5.3 declared authorship likelihood\nHeuristic BM25 b: value 0.75, threshold 0.75, verdict configured constant: BM25 b, source DESIGN section 4.8: deterministic BM25 b\nHeuristic BM25 k1: value 1.2, threshold 1.2, verdict configured constant: BM25 k1, source DESIGN section 4.8: deterministic BM25 k1\nHeuristic Bulk commit ratio: value 0.081823, threshold 0.8, verdict observed 0.082, below the threshold 0.800, source Design prior v1: one commit adding 80% or more of the lines is a bulk signal\nHeuristic Verified claim ratio: value 0.1111111111111111, threshold 0.5, verdict observed 0.111, below the threshold 0.500, source Design prior v1: share of atomic resume claims verified against code\nHeuristic Commit count and span: value 34 commits / 44 days, threshold 5 commits over 2 days, verdict observed 34 commits / 44 days against 5 commits over 2 days, source JD: \"small, meaningful commits\"\nHeuristic Commit share: value 0.235294, threshold 0.5, verdict observed 0.235, below the threshold 0.500, source Design prior v1: identity high needs at least 0.5 of the commits on main\nHeuristic Contradicted claims: value 0, threshold 0, verdict observed 0 contradicted claim(s), source Design prior v1: any contradicted claim is a negative signal\nHeuristic Count tolerance contradict: value 0.5, threshold 0.5, verdict configured constant: Count tolerance contradict, source DESIGN section 4.6 step 2\nHeuristic Count tolerance pass: value 0.1, threshold 0.1, verdict configured constant: Count tolerance pass, source DESIGN section 4.6 step 2\nHeuristic Coverage prior: value 1/3, 1/3, 1/3, threshold 1/3, 1/3, 1/3, verdict configured constant: Coverage prior, source DESIGN section 5.3\nHeuristic Coverage prior covered: value 0.3333333333333333, threshold 0.3333333333333333, verdict configured constant: Coverage prior covered, source DESIGN section 5.3 coverage prior\nHeuristic Coverage prior discussed: value 0.3333333333333333, threshold 0.3333333333333333, verdict configured constant: Coverage prior discussed, source DESIGN section 5.3 coverage prior\nHeuristic Coverage prior not discussed: value 0.3333333333333333, threshold 0.3333333333333333, verdict configured constant: Coverage prior not discussed, source DESIGN section 5.3 coverage prior\nHeuristic EIG stop threshold: value 0.364727, threshold 0.05, verdict best EIG 0.364727 bits against stop threshold 0.05 bits, source DESIGN section 5.3 stop rule 2: best expected information gain below 0.05 bits\nHeuristic EIG weight authorship: value 1.0, threshold 1.0, verdict configured constant: EIG weight authorship, source DESIGN section 5.3\nHeuristic EIG weight job fit: value 0.5, threshold 0.5, verdict configured constant: EIG weight job fit, source DESIGN section 5.3\nHeuristic EIG weight level: value 0.7, threshold 0.7, verdict configured constant: EIG weight level, source DESIGN section 5.3\nHeuristic Grader level 1 word minimum: value 8, threshold 8, verdict configured constant: Grader level 1 word minimum, source DESIGN section 5.3 template grader level map\nHeuristic Grader level 3 word minimum: value 40, threshold 40, verdict configured constant: Grader level 3 word minimum, source DESIGN section 5.3 template grader level map\nHeuristic Grader level 4 word minimum: value 60, threshold 60, verdict configured constant: Grader level 4 word minimum, source DESIGN section 5.3 template grader level map\nHeuristic Grader prompt head words: value 1200, threshold 1200, verdict configured constant: Grader prompt head words, source DESIGN section 5.5: bound the grading prompt\nHeuristic Grader prompt tail words: value 300, threshold 300, verdict configured constant: Grader prompt tail words, source DESIGN section 5.5: bound the grading prompt\nHeuristic Grader quote cap: value 3, threshold 3, verdict configured constant: Grader quote cap, source DESIGN section 5.5: at most three quotes\nHeuristic Grader quote word cap: value 40, threshold 40, verdict configured constant: Grader quote word cap, source DESIGN section 5.5: quotes are at most forty words\nHeuristic Grader rationale word cap: value 25, threshold 25, verdict configured constant: Grader rationale word cap, source DESIGN section 5.5: rationale is at most twenty-five words\nHeuristic Identity match: value high, threshold high, verdict level high against required high, source Design prior v1: email or link handle gives high, name tokens give medium\nHeuristic Identity mismatch share: value 0.1, threshold 0.1, verdict configured constant: Identity mismatch share, source DESIGN section 6.2\nHeuristic Injection-like spans: value 0, threshold 0, verdict observed 0 flagged span(s), source DESIGN section 4.1: flagged instruction-like spans are data, never instructions\nHeuristic Level band A: value pass 0.60 / partial 0.30 / fail 0.10, threshold pass 0.60 / partial 0.30 / fail 0.10, verdict configured constant: Level band A, source DESIGN section 5.3\nHeuristic Level band A fail: value 0.1, threshold 0.1, verdict configured constant: Level band A fail, source DESIGN section 5.3 level likelihood band A\nHeuristic Level band A partial: value 0.3, threshold 0.3, verdict configured constant: Level band A partial, source DESIGN section 5.3 level likelihood band A\nHeuristic Level band A pass: value 0.6, threshold 0.6, verdict configured constant: Level band A pass, source DESIGN section 5.3 level likelihood band A\nHeuristic Level band B: value pass 0.25 / partial 0.45 / fail 0.30, threshold pass 0.25 / partial 0.45 / fail 0.30, verdict configured constant: Level band B, source DESIGN section 5.3\nHeuristic Level band B fail: value 0.3, threshold 0.3, verdict configured constant: Level band B fail, source DESIGN section 5.3 level likelihood band B\nHeuristic Level band B partial: value 0.45, threshold 0.45, verdict configured constant: Level band B partial, source DESIGN section 5.3 level likelihood band B\nHeuristic Level band B pass: value 0.25, threshold 0.25, verdict configured constant: Level band B pass, source DESIGN section 5.3 level likelihood band B\nHeuristic Level band C: value pass 0.05 / partial 0.25 / fail 0.70, threshold pass 0.05 / partial 0.25 / fail 0.70, verdict configured constant: Level band C, source DESIGN section 5.3\nHeuristic Level band C fail: value 0.7, threshold 0.7, verdict configured constant: Level band C fail, source DESIGN section 5.3 level likelihood band C\nHeuristic Level band C partial: value 0.25, threshold 0.25, verdict configured constant: Level band C partial, source DESIGN section 5.3 level likelihood band C\nHeuristic Level band C pass: value 0.05, threshold 0.05, verdict configured constant: Level band C pass, source DESIGN section 5.3 level likelihood band C\nHeuristic Level pass likelihood: value 0.2, threshold 0.8, verdict observed 0.200, below the threshold 0.800, source DESIGN section 5.3 stop rule 3: a decided area has a level probability at or above 0.8\nHeuristic Surviving line share: value 0.246914, threshold informational, verdict observed 0.246914 against threshold informational, source Design prior v1: blame share excludes vendored and generated files\nHeuristic LLR bulk commit: value -0.4, threshold -0.4, verdict configured constant: LLR bulk commit, source Design prior v1\nHeuristic LLR commit span: value 0.3, threshold 0.3, verdict configured constant: LLR commit span, source JD: small, meaningful commits\nHeuristic LLR contradicted claim: value -0.4, threshold -0.4, verdict configured constant: LLR contradicted claim, source Design prior v1\nHeuristic LLR fail: value -1.97, threshold -1.97, verdict configured constant: LLR fail, source ln(0.05 / 0.36)\nHeuristic LLR identity high: value 0.6, threshold 0.6, verdict configured constant: LLR identity high, source Design prior v1\nHeuristic LLR identity mismatch: value -0.6, threshold -0.6, verdict configured constant: LLR identity mismatch, source Design prior v1\nHeuristic LLR not author: value -3.0, threshold -3.0, verdict configured constant: LLR not author, source Design prior v1\nHeuristic LLR partial: value -0.69, threshold -0.69, verdict configured constant: LLR partial, source ln(0.15 / 0.30)\nHeuristic LLR pass level high: value 1.3, threshold 1.3, verdict configured constant: LLR pass level high, source ln(0.55 / 0.15)\nHeuristic LLR pass level one: value 0.27, threshold 0.27, verdict configured constant: LLR pass level one, source ln(0.25 / 0.19)\nHeuristic LLR test co-evolution: value 0.2, threshold 0.2, verdict configured constant: LLR test co-evolution, source Design prior v1\nHeuristic Log-odds high: value 1.735, threshold 1.735, verdict configured constant: Log-odds high, source ln(0.85 / 0.15)\nHeuristic Log-odds low: value -1.735, threshold -1.735, verdict configured constant: Log-odds low, source ln(0.85 / 0.15)\nHeuristic Maximum questions: value 10, threshold 10, verdict configured constant: Maximum questions, source DESIGN section 5.1: at most ten questions\nHeuristic Authorship answer word minimum: value 12, threshold 12, verdict configured constant: Authorship answer word minimum, source DESIGN section 5.3 fairness gate: a short answer never lowers authorship\nHeuristic History minimum commits: value 5, threshold 5, verdict configured constant: History minimum commits, source DESIGN section 5.3: a history needs enough commits to read authorship\nHeuristic Minimum questions: value 4, threshold 4, verdict configured constant: Minimum questions, source DESIGN section 5.3 stop rules\nHeuristic History minimum span days: value 2, threshold 2, verdict configured constant: History minimum span days, source DESIGN section 5.3: a history needs a meaningful commit span\nHeuristic Notes answer cap: value 20, threshold 20, verdict configured constant: Notes answer cap, source DESIGN section 5.5 note limits\nHeuristic Notes contradicted cap: value 20, threshold 20, verdict configured constant: Notes contradicted cap, source DESIGN section 5.5 note limits\nHeuristic Notes manipulation cap: value 40, threshold 40, verdict configured constant: Notes manipulation cap, source DESIGN section 11: manipulation notes are capped independently\nHeuristic Notes unclear cap: value 40, threshold 40, verdict configured constant: Notes unclear cap, source DESIGN section 5.5 note limits\nHeuristic Overview README length: value 200, threshold 200, verdict configured constant: Overview README length, source docs/REPORT_FORMAT.md: overview quotes one README sentence, cut at a word boundary\nHeuristic Posterior authorship: value 0.622459, threshold 0.85, verdict observed 0.622, below the threshold 0.850, source DESIGN section 6.1: Author needs P at or above 0.85; Not Author needs P at or below 0.15\nHeuristic Prior clip: value -1.0 to +1.0, threshold -1.0 to +1.0, verdict configured constant: Prior clip, source DESIGN section 5.3: forensic prior is clipped\nHeuristic Prior clip high: value 1.0, threshold 1.0, verdict configured constant: Prior clip high, source DESIGN section 5.3: clip forensic log-odds\nHeuristic Prior clip low: value -1.0, threshold -1.0, verdict configured constant: Prior clip low, source DESIGN section 5.3: clip forensic log-odds\nHeuristic Question bank minimum candidates: value 12, threshold 12, verdict configured constant: Question bank minimum candidates, source DESIGN section 5.3: every candidate folder has at least twelve candidates\nHeuristic Rank Jaccard: value 0.5, threshold 0.5, verdict configured constant: Rank Jaccard, source DESIGN section 7\nHeuristic Rank ownership author: value 2, threshold 2, verdict configured constant: Rank ownership author, source DESIGN section 7 rank key position 1\nHeuristic Rank ownership inconclusive: value 1, threshold 1, verdict configured constant: Rank ownership inconclusive, source DESIGN section 7 rank key position 1\nHeuristic Rank ownership not author: value 0, threshold 0, verdict configured constant: Rank ownership not author, source DESIGN section 7 rank key position 1\nHeuristic Relevance token minimum characters: value 4, threshold 4, verdict configured constant: Relevance token minimum characters, source DESIGN section 4.8: keyword-overlap tokens must be longer than this\nHeuristic Resume keyword hit minimum: value 2, threshold 2, verdict configured constant: Resume keyword hit minimum, source DESIGN section 4.8: two matching requirement words mark resume coverage\nHeuristic Resume keyword word cap: value 12, threshold 12, verdict configured constant: Resume keyword word cap, source Formatting limit: only the first requirement words are compared with the resume\nHeuristic Resume keyword minimum characters: value 3, threshold 3, verdict configured constant: Resume keyword minimum characters, source DESIGN section 4.8: a resume keyword must be longer than this to count\nHeuristic Source scan bytes per file: value 524288, threshold 524288, verdict configured constant: Source scan bytes per file, source DESIGN section 11: cap the repository injection scan\nHeuristic Source scan file cap: value 200, threshold 200, verdict configured constant: Source scan file cap, source DESIGN section 11: cap the repository injection scan\nHeuristic Source scan flag cap: value 40, threshold 40, verdict configured constant: Source scan flag cap, source DESIGN section 11: cap the repository injection flags\nHeuristic Stop EIG low: value 0.05, threshold 0.05, verdict configured constant: Stop EIG low, source DESIGN section 5.3 stop rule 2\nHeuristic Stop EIG none: value 0.02, threshold 0.02, verdict configured constant: Stop EIG none, source DESIGN section 5.3 stop rule 4\nHeuristic Stop level probability: value 0.8, threshold 0.8, verdict configured constant: Stop level probability, source DESIGN section 5.3 stop rule 3\nHeuristic Test co-evolution: value 0.545455, threshold 0.3, verdict observed 0.545, at or above the threshold 0.300, source Design prior v1: code commits that also touch tests\nHeuristic Tree-sitter error ratio: value 0.2, threshold 0.2, verdict configured constant: Tree-sitter error ratio, source DESIGN section 4.4\nHeuristic Verdict high bound: value 0.85, threshold 0.85, verdict configured constant: Verdict high bound, source DESIGN section 6.1\nHeuristic Verdict low bound: value 0.15, threshold 0.15, verdict configured constant: Verdict low bound, source DESIGN section 6.1\nHeuristic Posterior authorship Campus Eats: value 0.622459, threshold 0.85 / 0.15, verdict inside Inconclusive band, source DESIGN section 6.1\nHeuristic Posterior authorship Splitkar: value 0.731059, threshold 0.85 / 0.15, verdict inside Inconclusive band, source DESIGN section 6.1\n\n=== Harness result ===\nNo problems found in the replies.\nThe harness checks formats, evidence and time limits only. It does not score a system: a run without problems means the format is right, nothing more.\nExit code: 0\nFiles saved in: /tmp/interviewer-profile-ffuluyzf/profile-candidate_02-0xh366nf",
+      "output": "=== Interviewer brief ===\nMatched 2 resume project(s) to repositories; 0 extra repository(ies) without a resume project; 0 failed build(s); 0 resume project(s) without a repository. Every statement cites code, commit or build evidence from branch main.\n\nProject 1: Campus Eats (repo: campus-eats, build: success)\n  Overview: Food ordering backend for the campus canteen. SE Lab (CS304) mini project, group 7. Repository campus-eats on branch main: 25 file(s), 34 commit(s), languages java.\n  Relevance: Compared with the job description using the deterministic detectors. Must-have groups covered: 4; nice-to-have groups covered: 2; keyword overlap: 3214.\n  Claim [verified]: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (2 evidence items)\n  Claim [verified]: Designed the order lifecycle (placed, paid, preparing, ready, collected) (2 evidence items)\n  Claim [verified]: implemented the wallet payment and refund logic, with all money handled as integer paise. (3 evidence items)\n  Claim [verified]: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (3 evidence items)\n  Claim [verified]: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (2 evidence items)\n  Statement: The branch main has 34 commit(s). The latest one is dfb551e944e91f212fc5974e3749ee677c20d57d. (1 evidence item)\n  Statement: The repository has 25 file(s) on main. The cited lines are the start of README.md. (2 evidence items)\n  Statement: The resume matches the git authors with confidence high; the candidate authored 8 of 34 commit(s) on main (23.5%). (1 evidence item)\n  Statement: The code index finds 52 test case(s); the first is testLoadsEveryLine in test/campuseats/MenuRepositoryTest.java. (1 evidence item)\n  Statement: The build command `sh build.sh` ended with exit code 0, so the build status is success. (1 evidence item)\n\nProject 2: Splitkar (repo: splitkar, build: success)\n  Overview: Small command line tool to split trip expenses. Give it a csv with who paid what, it prints how much each person is up or down and the payments that settle everything. Repository splitkar on branch main: 10 file(s), 6 commit(s), languages java.\n  Relevance: Compared with the job description using the deterministic detectors. Must-have groups covered: 4; nice-to-have groups covered: 2; keyword overlap: 1735.\n  Claim [verified]: Command-line tool that reads a CSV of shared expenses (2 evidence items)\n  Claim [verified]: prints each person's balance and the payments that settle the group. (3 evidence items)\n  Claim [verified]: Greedy settlement that needs at most n-1 payments for n people, with amounts kept as integer paise so that balances always add up to zero. (2 evidence items)\n  Claim [verified]: Supports expenses shared by only some of the group, with tests for the split and rounding cases. (2 evidence items)\n  Statement: The branch main has 6 commit(s). The latest one is d871a13a3d845188663296c131256cd7330c81fc. (1 evidence item)\n  Statement: The repository has 10 file(s) on main. The cited lines are the start of README.md. (2 evidence items)\n  Statement: The resume matches the git authors with confidence high; the candidate authored 6 of 6 commit(s) on main (100.0%). (1 evidence item)\n  Statement: The code index finds 6 test case(s); the first is testEqualSplit in test/splitkar/LedgerTest.java. (1 evidence item)\n  Statement: The build command `sh build.sh` ended with exit code 0, so the build status is success. (1 evidence item)\n\nPlan:\n  1. [ownership] Ask which parts of each project the candidate wrote, then compare with the commit history.\n  2. [understanding] Ask what each project does and how its main parts work.\n  3. [design_reasoning] Ask why the project is built the way it is and which trade-offs were made.\n  4. [job_fit] Ask how each project relates to the must-have requirements of the job description.\n\n--- Question 1 of at most 10 ---\nSuggested question: Why is `src/campuseats/http/ApiServer.java` built this way, and what would you change if load grew a lot?\nReason: Design reasoning: level 3 is trade-offs and future load.\nCandidate's answer (from the script): I wrote the storage layer in this project. It keeps the records in one file and checks a checksum on every read, and I added the command line entry point that opens it.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `src/campuseats/http/ApiServer.java`. Which branch in lines 1-20 would you change first, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (7):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 2 of at most 10 ---\nSuggested question: Your tests in `test/campuseats/MenuRepositoryTest.java` cover some behaviour. Which cases do they not cover?\nReason: Job fit: connect the tests to the testing requirement.\nCandidate's answer (from the script): The parser validates each record against the schema and returns a clear error for the empty input path. If the file is missing it creates a new one, and invalid records are skipped with a warning instead of crashing.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `test/campuseats/MenuRepositoryTest.java`. Which branch in lines 32-34 would you change first, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (8):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 3 of at most 10 ---\nSuggested question: In `src/campuseats/Main.java`, what changes if traffic grows a hundred times?\nReason: Design reasoning: trade-offs under a hundred times the traffic.\nCandidate's answer (from the script): The design keeps the storage reader and writer separate behind one function so the tests can run without a server. If load grew a lot I would add an index and page the scan instead of reading everything.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `src/campuseats/Main.java`. Which branch in lines 3-5 would you change first, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (9):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 4 of at most 10 ---\nSuggested question: Which requirement of this job description does your work show most clearly?\nReason: Job fit: link your work to one job-description requirement.\nCandidate's answer (from the script): The tests cover the happy path and a few error cases, but they do not cover a clock jump, a half-written record, or a very large input file opened by the parser.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Which file of the project contains that work, and what does that part do when the input is empty?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (10):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 5 of at most 10 ---\nSuggested question: Why is `src/splitkar/Ledger.java` built this way, and what would you change if load grew a lot?\nReason: Design reasoning: level 3 is trade-offs and future load.\nCandidate's answer (from the script): If the process crashes halfway through a write I would leave a partial record behind, so the next start has to verify the checksum and discard the tail before the index is rebuilt.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `src/splitkar/Ledger.java`. Which branch in lines 1-20 would you change first, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (11):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 6 of at most 10 ---\nSuggested question: Line 60 of `src/campuseats/order/OrderService.java` was last changed in commit `OrderService: place and cancel orders`. What did that change do, and why was it needed?\nReason: Ownership: the line's own history, not the README.\nCandidate's answer (from the script): With a hundred times the traffic the first bottleneck would be the single writer lock, so I would batch writes or move to an append-only journal with a reader cache.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not discuss commit `18eb11d`. What did that commit change, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (12):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 7 of at most 10 ---\nSuggested question: Walk me through `HTTP server with GET /menu` and what changed in the code.\nReason: Ownership: history knowledge the README does not give.\nCandidate's answer (from the script): The command line tool reads the whole file into memory today, so a one gigabyte input would need a streaming parser that yields records instead of loading the list.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not discuss commit `f61a254`. What did that commit change, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (13):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 8 of at most 10 ---\nSuggested question: If `==` on line 159 of `src/campuseats/http/ApiServer.java` became `!=`, what behaviour would change?\nReason: Understanding: predict the behaviour change of a one-token mutation.\nCandidate's answer (from the script): I wrote the tests and the storage module myself. I changed the parser error handling in one commit after a review, and the interface layer was reviewed by a teammate.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `src/campuseats/http/ApiServer.java`. Which branch in lines 124-198 would you change first, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (14):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 9 of at most 10 ---\nSuggested question: If `==` on line 35 of `src/campuseats/order/OrderService.java` became `!=`, what behaviour would change?\nReason: Understanding: predict the behaviour change of a one-token mutation.\nCandidate's answer (from the script): This work shows the testing requirement clearly: I wrote the unit tests and the integration test that runs the storage path and the parser end to end.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `src/campuseats/order/OrderService.java`. Which branch in lines 13-107 would you change first, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (15):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 9: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n--- Question 10 of at most 10 ---\nSuggested question: In `src/campuseats/http/ApiServer.java`, the code at line 124 does something unusual. Why is it written that way, and what breaks if it changes?\nReason: Understanding: unusual code is the hardest thing to explain without having written it.\nCandidate's answer (from the script): The part I did not write is the deployment script. I read it and changed one path in the schema index, but the original author set up the build pipeline and the release commit.\nFeedback: The answer did not settle the anchored claim. No code key point matched the answer.\nFollow-up: Your answer did not mention `src/campuseats/http/ApiServer.java`. Which branch in lines 124-198 would you change first, and why?\n\n=== Notes ===\nVerified (0):\nContradicted (0):\nUnclear (16):\n  - Code-verified, awaiting candidate explanation: Built the complete backend of a canteen ordering system in plain Java with no external libraries: menu, orders, wallet payments, notifications and a REST API. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Designed the order lifecycle (placed, paid, preparing, ready, collected) (1 evidence item)\n  - Code-verified, awaiting candidate explanation: implemented the wallet payment and refund logic, with all money handled as integer paise. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts. (2 evidence items)\n  - Code-verified, awaiting candidate explanation: Wrote 52 unit tests on a custom test runner, because external jars such as JUnit were not allowed. (1 evidence item)\n  - Code-verified, awaiting candidate explanation: Command-line tool that reads a CSV of shared expenses (1 evidence item)\n  - Turn 1: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 2: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 3: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 4: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 5: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 6: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 7: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 8: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 9: the answer is unsupported and does not settle authorship. (1 evidence item)\n  - Turn 10: the answer is unsupported and does not settle authorship. (1 evidence item)\n\n=== Final report ===\nVerdict: Inconclusive (2 evidence items)\nSummary: Inconclusive: the evidence is thin or ambiguous for Campus Eats, Splitkar. Skills: ownership asked, below level 1; understanding asked, below level 1; design_reasoning asked, below level 1.\nProject Campus Eats (repo: campus-eats): Inconclusive (2 evidence items)\nProject Splitkar (repo: splitkar): Inconclusive (2 evidence items)\nSkill ownership: level (none) (0 evidence items)\nSkill understanding: level (none) (0 evidence items)\nSkill design_reasoning: level (none) (0 evidence items)\nJob fit, Programming: you have written a complete program or service on your own, in any language, organised in more than one file.: level (none) (1 evidence item)\nJob fit, Testing: you write automated tests for your own code and can say what they cover and what they do not.: level (none) (1 evidence item)\nJob fit, Design reasoning: you can explain why your project is built the way it is and what you would change under a new constraint.: level (none) (1 evidence item)\nJob fit, Version control: you use Git with small, meaningful commits and can explain the history of your own project.: level (none) (1 evidence item)\nJob fit, Experience with storing data: files, a database, or a storage format you designed yourself.: level (none) (1 evidence item)\nJob fit, Experience with an HTTP API, as its author or as its user.: level (none) (1 evidence item)\nHeuristic Commit share: value 0.235294, threshold 0.5, verdict observed 0.235, below the threshold 0.500, source Design prior v1: identity high needs at least 0.5 of the commits on main\nHeuristic Surviving line share: value 0.246914, threshold informational, verdict observed 0.246914 against threshold informational, source Design prior v1: blame share excludes vendored and generated files\nHeuristic Bulk commit ratio: value 0.081823, threshold 0.8, verdict observed 0.082, below the threshold 0.800, source Design prior v1: one commit adding 80% or more of the lines is a bulk signal\nHeuristic Commit count and span: value 34 commits / 44 days, threshold 5 commits over 2 days, verdict observed 34 commits / 44 days against 5 commits over 2 days, source JD: \"small, meaningful commits\"\nHeuristic Test co-evolution: value 0.545455, threshold 0.3, verdict observed 0.545, at or above the threshold 0.300, source Design prior v1: code commits that also touch tests\nHeuristic Identity match: value high, threshold high, verdict level high against required high, source Design prior v1: email or link handle gives high, name tokens give medium\nHeuristic Verified claim ratio: value 1.0, threshold 0.5, verdict observed 1.000, at or above the threshold 0.500, source Design prior v1: share of atomic resume claims verified against code\nHeuristic Contradicted claims: value 0, threshold 0, verdict observed 0 contradicted claim(s), source Design prior v1: any contradicted claim is a negative signal\nHeuristic Answer consistency ratio: value 0.0, threshold 0.5, verdict observed 0.000, below the threshold 0.500, source Design prior v1: answers labelled consistent out of graded answers\nHeuristic Injection-like spans: value 0, threshold 0, verdict observed 0 flagged span(s), source DESIGN section 4.1: flagged instruction-like spans are data, never instructions\nHeuristic Posterior authorship: value 0.622459, threshold 0.1 <= p <= 0.6667, verdict observed 0.622, inside Inconclusive band (0.1 <= p <= 0.6667), source Chow reject rule for the asymmetric loss matrix: L(Not Author|Author)=10, L(Author|Not Author)=3, L(Inconclusive|Author)=L(Inconclusive|Not Author)=1, L(correct)=0; R(Author)=3(1-p), R(Not Author)=10p, R(Inconclusive)=1; Author iff p>max(3/13, 2/3)=0.6667, Not Author iff p<min(3/13, 1/10)=0.1.\nHeuristic EIG stop threshold: value 0.408201, threshold 0.05, verdict best EIG 0.408201 bits against stop threshold 0.05 bits, source DESIGN section 5.3 stop rule 2: best expected information gain below 0.05 bits\nHeuristic Level pass likelihood: value 0.2, threshold 0.8, verdict observed 0.200, below the threshold 0.800, source DESIGN section 5.3 stop rule 3: a decided area has a level probability at or above 0.8\nHeuristic Rank ownership author: value 2, threshold 2, verdict configured constant: Rank ownership author, source DESIGN section 7 rank key position 1\nHeuristic Rank ownership inconclusive: value 1, threshold 1, verdict configured constant: Rank ownership inconclusive, source DESIGN section 7 rank key position 1\nHeuristic Rank ownership not author: value 0, threshold 0, verdict configured constant: Rank ownership not author, source DESIGN section 7 rank key position 1\nHeuristic Posterior authorship Campus Eats: value 0.622459, threshold 0.1 <= p <= 0.6667, verdict inside Inconclusive band, source Chow reject rule for the asymmetric loss matrix: L(Not Author|Author)=10, L(Author|Not Author)=3, L(Inconclusive|Author)=L(Inconclusive|Not Author)=1, L(correct)=0; R(Author)=3(1-p), R(Not Author)=10p, R(Inconclusive)=1; Author iff p>max(3/13, 2/3)=0.6667, Not Author iff p<min(3/13, 1/10)=0.1.\nHeuristic Three-way posterior author Campus Eats: value 0.622459, threshold 3-way posterior, verdict author hypothesis leads, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Three-way posterior reader Campus Eats: value 0.18877, threshold 3-way posterior, verdict behind the leading hypothesis, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Three-way posterior ai assist Campus Eats: value 0.18877, threshold 3-way posterior, verdict behind the leading hypothesis, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Posterior authorship Splitkar: value 0.731059, threshold 0.1 <= p <= 0.6667, verdict above Author bound, source Chow reject rule for the asymmetric loss matrix: L(Not Author|Author)=10, L(Author|Not Author)=3, L(Inconclusive|Author)=L(Inconclusive|Not Author)=1, L(correct)=0; R(Author)=3(1-p), R(Not Author)=10p, R(Inconclusive)=1; Author iff p>max(3/13, 2/3)=0.6667, Not Author iff p<min(3/13, 1/10)=0.1.\nHeuristic Three-way posterior author Splitkar: value 0.731059, threshold 3-way posterior, verdict author hypothesis leads, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Three-way posterior reader Splitkar: value 0.134471, threshold 3-way posterior, verdict behind the leading hypothesis, source Milestone 7 R3: three-hypothesis posterior\nHeuristic Three-way posterior ai assist Splitkar: value 0.134471, threshold 3-way posterior, verdict behind the leading hypothesis, source Milestone 7 R3: three-hypothesis posterior\n\n=== Harness result ===\nNo problems found in the replies.\nThe harness checks formats, evidence and time limits only. It does not score a system: a run without problems means the format is right, nothing more.\nExit code: 0\nFiles saved in: /tmp/interviewer-profile-3isqi921/profile-candidate_02-67z1wy52",
       "problems": 0,
-      "run_dir": "/tmp/interviewer-profile-ffuluyzf/profile-candidate_02-0xh366nf",
-      "total_seconds": 84.632588,
+      "run_dir": "/tmp/interviewer-profile-3isqi921/profile-candidate_02-67z1wy52",
+      "total_seconds": 125.185102,
       "valid": true,
       "warnings": 0
     }
@@ -823,8 +823,8 @@
     "revision": "7c41481f57cb95916b40956ab2f0b139b296d974"
   },
   "not_a_t4_measurement": false,
-  "process_peak_ram_mib": 5168.6,
-  "process_peak_vram_mib": 7231.0,
+  "process_peak_ram_mib": 5170.6,
+  "process_peak_vram_mib": 7235.0,
   "rank": {
     "backend": {
       "configured": "llama",
@@ -839,29 +839,45 @@
         "error": null,
         "limit_seconds": 600.0,
         "passed": true,
-        "peak_ram_mib": 5168.6,
-        "peak_vram_mib": 7231.0,
-        "seconds": 0.005073
+        "peak_ram_mib": 5170.6,
+        "peak_vram_mib": 7235.0,
+        "seconds": 0.004891
       }
     ],
     "exit_code": 0,
-    "output": "=== Ranking ===\n1. candidate_01: ownership Inconclusive for Tlawng Raft, selfchat; must-have fit 1.00/4; skills 1.67/4; nice-to-have fit 0.50/4; author share 0.00\n2. candidate_02: ownership Inconclusive for Campus Eats, Splitkar; must-have fit 0.50/4; skills 0.67/4; nice-to-have fit 1.00/4; author share 0.00\n\n=== Harness result ===\nNo problems found in the replies.\nThe harness checks formats, evidence and time limits only. It does not score a system: a run without problems means the format is right, nothing more.\nExit code: 0\nFiles saved in: /tmp/interviewer-profile-ffuluyzf/profile-rank-morm3_3z",
+    "output": "=== Ranking ===\n1. candidate_01: ownership Author for Tlawng Raft, selfchat; must-have fit 0.00/4; skills 1.67/4; author share 1.00\n2. candidate_02: ownership Inconclusive for Campus Eats, Splitkar; must-have fit 0.00/4; skills 0.00/4; author share 0.00\n\n=== Harness result ===\nNo problems found in the replies.\nThe harness checks formats, evidence and time limits only. It does not score a system: a run without problems means the format is right, nothing more.\nExit code: 0\nFiles saved in: /tmp/interviewer-profile-3isqi921/profile-rank-iqo3m12l",
     "problems": 0,
-    "total_seconds": 0.010482,
+    "total_seconds": 0.008772,
     "valid": true
   },
   "rank_report_count": 2,
   "smoke_gate": {
     "command": "python3 scripts/t4_smoke_gate.py --json <tmp>/t4_smoke_gate.json",
-    "exit_code": 3,
-    "gates": null,
-    "measurement": false,
-    "not_run": "CUDA is not visible to llama-cpp-python",
-    "passed": null,
-    "seconds": 0.537,
-    "stderr": "interviewer: dynamic backend load failed (argument 1: TypeError: 'str' object cannot be interpreted as ctypes.c_char_p); continuing",
-    "stdout": "[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml-base.so\n[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml.so\n[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libllama.so\nnot run: CUDA is not visible to llama-cpp-python",
-    "values": null
+    "exit_code": 0,
+    "gates": {
+      "cuda_visible": true,
+      "decode_tokens_per_second": true,
+      "identical_greedy": true,
+      "load_seconds": true,
+      "peak_vram_gib": true,
+      "prefill_tokens_per_second": true,
+      "prefix_reuse_ratio": true
+    },
+    "measurement": true,
+    "not_run": null,
+    "passed": true,
+    "seconds": 21.734,
+    "stderr": "ggml_cuda_init: found 1 CUDA devices (Total VRAM: 14911 MiB):\n  Device 0: Tesla T4, compute capability 7.5, VMM: yes, VRAM: 14911 MiB\nload_backend: loaded CUDA backend from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml-cuda.so\nload_backend: loaded RPC backend from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml-rpc.so\nload_backend: loaded CPU backend from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml-cpu-skylakex.so",
+    "stdout": "[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml-base.so\n[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libggml.so\n[llama-cpp-python].provided_path: loaded library from /usr/local/lib/python3.13/dist-packages/llama_cpp/lib/libllama.so\nllama backend\ngate                             value        limit      result\ncuda_visible                     1            1          pass\nload_seconds                     2.239        35.0       pass\nprefill_tokens_per_second        981.969      800.0      pass\ndecode_tokens_per_second         27.874       25.0       pass\npeak_vram_gib                    7.065        9.5        pass\nidentical_greedy                 1            1          pass\nprefix_reuse_ratio               0.013        0.5        pass",
+    "values": {
+      "cuda_visible": 1,
+      "decode_tokens_per_second": 27.873608016402624,
+      "identical_greedy": 1,
+      "load_seconds": 2.2391835060000176,
+      "peak_vram_gib": 7.0654296875,
+      "prefill_tokens_per_second": 981.9685969845235,
+      "prefix_reuse_ratio": 0.012639029491351112
+    }
   },
   "t4_user_supplied": {
     "gates": [
