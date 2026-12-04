@@ -79,13 +79,14 @@ Fixed losses: L(Not Author|Author)=10, abstentions=1.  The ratio is L(Not Author
 | --- | --- | --- | --- | --- | --- | --- |
 | 1.0000 | 0.100000 | 0.900000 | 0.000000 | 1.000000 | 0.000000 | 0.500000 |
 | 2.0000 | 0.100000 | 0.800000 | 0.000000 | 1.000000 | 0.000000 | 0.500000 |
+| 3.3333 | 0.100000 | 0.666667 | 0.000000 | 1.000000 | 1.000000 | 0.000000 |
 | 5.0000 | 0.100000 | 0.500000 | 0.000000 | 1.000000 | 1.000000 | 0.000000 |
 | 10.0000 | 0.090909 | 0.090909 | 0.000000 | 1.000000 | 1.000000 | 0.000000 |
 | 20.0000 | 0.047619 | 0.047619 | 0.000000 | 1.000000 | 1.000000 | 0.000000 |
 
 Default matrix (ratio 3.333333): tau Not Author = 0.100000, tau Author = 0.666667.
 
-Raising the loss ratio lowers the Author bound: from ratio 5 on, the fixed cheater posterior 0.7311 exceeds it, so the threshold alone would report Author (false acceptance rises to 1.0).  Not Author never fires because that same posterior stays far above the 0.1 lower bound; the M4 evidence gates, not the threshold, are what keep the final verdict from being Author.
+At the shipped default ratio 10/3 the Author bound is 2/3 = 0.6667, and the fixed cheater posterior 0.7311 already exceeds it: the threshold alone reports Author on every cheater run, so false acceptance is already 1.0 at the default matrix.  Not Author never fires because that same posterior stays above the 0.1 lower bound.  Only the M4 evidence gates, not the threshold, keep the final verdict from being Author.  Ratios below 10/3 raise the Author bound above 0.7311, where the threshold alone abstains on cheaters.
 
 ## Model comparison
 

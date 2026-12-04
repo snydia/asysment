@@ -237,7 +237,9 @@ def _stop_rule_three(state, belief, repo_projects):
         return False
     for name in names:
         probability = belief.posterior(name)
-        if _VERDICT_LOW < probability < _VERDICT_HIGH:
+        # A probability exactly on a Chow bound is Inconclusive, so the area
+        # level gate must still be satisfied: the band is closed at both ends.
+        if _VERDICT_LOW <= probability <= _VERDICT_HIGH:
             return False
     return any(belief.area_decided(area) for area in belief.level_dist)
 

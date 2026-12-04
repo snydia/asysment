@@ -392,6 +392,12 @@ def _candidate_choice(session, strategy, asked_ids, asked_texts, fixed_order):
         suggestion = session.suggest()
         if suggestion.get("question") is None:
             return None, None
+        # Mirror the policy's eligibility gates (closed levels and unresolved
+        # anchors) so this baseline differs from R1 only in which eligible
+        # question it asks, not in which questions are askable at all.
+        from interviewer.engine import policy as engine_policy
+
+        state = session.interview_state
         ordered = sorted(
             bank,
             key=lambda item: (
@@ -406,6 +412,12 @@ def _candidate_choice(session, strategy, asked_ids, asked_texts, fixed_order):
             if candidate.id in asked_ids or candidate.question in asked_texts:
                 continue
             if candidate.template_id in HIGH_SURPRISAL_TEMPLATES:
+                continue
+            if state.level_closed(
+                candidate.project, candidate.area, candidate.target_level
+            ):
+                continue
+            if not engine_policy._anchor_resolves(candidate, state):
                 continue
             return candidate, None
         return None, None
@@ -729,14 +741,21 @@ def _ablation_3(real_runs, fixed_runs):
 def _ablation_4(real_runs, ratios):
     from interviewer.heuristics import chow_thresholds_for
 
+    default_ratio = 10.0 / 3.0
     authors = [run for run in real_runs if PERSONA_BY_ID[run["persona"]]["ground_truth"] == "author"]
     non_authors = [
         run for run in real_runs if PERSONA_BY_ID[run["persona"]]["ground_truth"] == "not_author"
     ]
+    false_cost = 10.0
+    # Always show the shipped default ratio next to the swept ratios; the set
+    # and its sort keep the sweep deterministic.
+    sweep = sorted({float(ratio) for ratio in ratios} | {default_ratio})
     rows = []
-    for ratio in ratios:
-        false_cost = 10.0
-        missed_cost = false_cost / float(ratio)
+    for ratio in sweep:
+        if ratio == default_ratio:
+            missed_cost = 3.0
+        else:
+            missed_cost = false_cost / ratio
         low, high = chow_thresholds_for(false_cost, missed_cost, 1.0, 1.0)
         # The sweep applies the Chow action to the final posterior directly and
         # deliberately ignores the M4 evidence gates, so the three rates below
@@ -778,8 +797,6 @@ def _ablation_4(real_runs, ratios):
                 ),
             }
         )
-    default_ratio = 10.0 / 3.0
-    false_cost = 10.0
     missed_cost = 3.0
     low, high = chow_thresholds_for(false_cost, missed_cost, 1.0, 1.0)
     default = {
@@ -795,12 +812,14 @@ def _ablation_4(real_runs, ratios):
         "rows": rows,
         "default": default,
         "conclusion": (
-            "Raising the loss ratio lowers the Author bound: from ratio 5 on, "
-            "the fixed cheater posterior 0.7311 exceeds it, so the threshold "
-            "alone would report Author (false acceptance rises to 1.0).  Not "
-            "Author never fires because that same posterior stays far above "
-            "the 0.1 lower bound; the M4 evidence gates, not the threshold, "
-            "are what keep the final verdict from being Author."
+            "At the shipped default ratio 10/3 the Author bound is 2/3 = 0.6667, "
+            "and the fixed cheater posterior 0.7311 already exceeds it: the "
+            "threshold alone reports Author on every cheater run, so false "
+            "acceptance is already 1.0 at the default matrix.  Not Author never "
+            "fires because that same posterior stays above the 0.1 lower bound.  "
+            "Only the M4 evidence gates, not the threshold, keep the final "
+            "verdict from being Author.  Ratios below 10/3 raise the Author "
+            "bound above 0.7311, where the threshold alone abstains on cheaters."
         ),
     }
 
@@ -1269,6 +1288,31 @@ def _markdown(report):
     if model.get("reason"):
         lines.append("")
         lines.append("Reason: " + model["reason"])
+    if model.get("primary") and model.get("fallback"):
+        lines.append("")
+        lines.append(
+            "| Backend | Mean turns | Accuracy | Author recall | Non-author recall | "
+            "False accusation | Missed cheater | Mean author score | Mean non-author score |"
+        )
+        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for label, block in (
+            ("primary", model["primary"]),
+            ("fallback", model["fallback"]),
+        ):
+            lines.append(
+                "| %s | %s | %s | %s | %s | %s | %s | %s | %s |"
+                % (
+                    label,
+                    _fmt(block.get("average_turns_to_decision")),
+                    _fmt(block.get("accuracy")),
+                    _fmt(block.get("author_recall")),
+                    _fmt(block.get("non_author_recall")),
+                    _fmt(block.get("false_accusation_rate")),
+                    _fmt(block.get("missed_cheater_rate")),
+                    _fmt(block.get("mean_author_score")),
+                    _fmt(block.get("mean_non_author_score")),
+                )
+            )
     lines.append("")
     return "\n".join(lines) + "\n"
 

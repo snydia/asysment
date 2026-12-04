@@ -369,6 +369,71 @@ class LossMatrixSweepTest(unittest.TestCase):
         self.assertGreater(checked, 100)
 
 
+class GeneralChowBoundsTest(unittest.TestCase):
+    """The general bounds stay correct when the two abstention costs differ."""
+
+    def test_general_formula_reduces_to_the_shipped_default(self):
+        # aa = an = 1 must reproduce the shipped pair bit for bit.
+        self.assertEqual(
+            chow_thresholds_for(10.0, 3.0, 1.0, 1.0),
+            (0.1, 0.6666666666666667),
+        )
+        self.assertEqual(chow_thresholds(), (0.1, 0.6666666666666667))
+
+    def test_unequal_abstention_bounds_match_a_brute_force_minimisation(self):
+        # fa=4, mc=6, aa=0.5, an=2.  Closed form:
+        #   tau_not = min(6/10, 2/(4-0.5+2)) = min(0.6, 2/5.5) = 0.3636
+        #   tau_auth = max(6/10, (6-2)/(6+0.5-2)) = max(0.6, 4/4.5) = 0.8889
+        fa, mc, aa, an = 4.0, 6.0, 0.5, 2.0
+        low, high = chow_thresholds_for(fa, mc, aa, an)
+        self.assertAlmostEqual(low, 2.0 / 5.5, delta=1e-12)
+        self.assertAlmostEqual(high, 4.0 / 4.5, delta=1e-12)
+        self.assertLess(low, high)
+
+        last_not_author = None
+        first_author = None
+        for p in GRID:
+            winner = unique_minimiser(risks_at(p, fa, mc, aa, an))
+            if winner == "not_author":
+                last_not_author = p
+            elif winner == "author" and first_author is None:
+                first_author = p
+
+        self.assertIsNotNone(last_not_author)
+        self.assertIsNotNone(first_author)
+        # The empirical boundary may only be one grid step inside the
+        # closed-form bound.
+        self.assertLessEqual(abs(last_not_author - low), STEP + 1e-12)
+        self.assertLessEqual(abs(first_author - high), STEP + 1e-12)
+
+        # Interior points are a uniquely Inconclusive minimum.
+        for p in (0.5, 0.6, 0.8):
+            self.assertEqual(
+                unique_minimiser(risks_at(p, fa, mc, aa, an)), "inconclusive"
+            )
+
+    def test_helper_rejects_an_undefined_bound_instead_of_returning_a_limit(self):
+        # fa - aa + an <= 0: no finite Not Author bound exists.
+        with self.assertRaises(ValueError):
+            chow_thresholds_for(1.0, 3.0, 5.0, 1.0)
+        # mc + aa - an <= 0: no finite Author bound exists.
+        with self.assertRaises(ValueError):
+            chow_thresholds_for(10.0, 3.0, 1.0, 10.0)
+
+    def test_helper_rejects_invalid_loss_constants(self):
+        for args in (
+            (0.0, 3.0, 1.0, 1.0),
+            (-1.0, 3.0, 1.0, 1.0),
+            (10.0, 0.0, 1.0, 1.0),
+            (10.0, -1.0, 1.0, 1.0),
+            (10.0, 3.0, -1.0, 1.0),
+            (10.0, 3.0, 1.0, -1.0),
+        ):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    chow_thresholds_for(*args)
+
+
 class NoFalseAccusationTest(unittest.TestCase):
     def test_thin_posteriors_stay_inconclusive(self):
         store = FakeStore(answers={1: ANSWER})

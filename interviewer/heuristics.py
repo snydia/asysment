@@ -82,26 +82,36 @@ def _get(name):
 #
 # A false accusation is deliberately the most expensive error: claiming that a
 # genuine author did not write their own code is worse than missing a cheater.
-# With p = P(H_author) and 1-p = P(H_reader) + P(H_ai_assist), the expected
-# risks of the three actions are
+# With p = P(H_author), 1-p = P(H_reader) + P(H_ai_assist), and the losses
+#   fa = L(Not Author | Author)        mc = L(Author | Not Author)
+#   aa = L(Inconclusive | Author)      an = L(Inconclusive | Not Author)
+# the expected risks of the three actions are
 #
-#   R(Author)       = L(Author | Not Author) * (1 - p) = 3(1 - p)
-#   R(Not Author)   = L(Not Author | Author) * p       = 10p
-#   R(Inconclusive) = L(Inconclusive | Author) * p
-#                     + L(Inconclusive | Not Author) * (1 - p) = 1
+#   R(Author)       = mc * (1 - p)
+#   R(Not Author)   = fa * p
+#   R(Inconclusive) = aa * p + an * (1 - p)
 #
-# so Author is optimal exactly when
-#   p > max(L(Author|Not Author) / (L(Not Author|Author) + L(Author|Not Author)),
-#           1 - L(Inconclusive|Author) / L(Author|Not Author))
-#     = max(3/13, 2/3) = 2/3 = 0.6667
-# and Not Author is optimal exactly when
-#   p < min(L(Author|Not Author) / (L(Not Author|Author) + L(Author|Not Author)),
-#           L(Inconclusive|Not Author) / L(Not Author|Author))
-#     = min(3/13, 1/10) = 1/10 = 0.1.
+# Pairwise ties give the three action boundaries.  Author versus Not Author is
+# mc(1-p) = fa p, i.e. p = mc/(fa+mc).  Author versus Inconclusive is
+# mc(1-p) = aa p + an(1-p), i.e. p = (mc-an)/(mc+aa-an).  Not Author versus
+# Inconclusive is fa p = aa p + an(1-p), i.e. p = an/(fa-aa+an).  The action
+# with the lowest risk wins between boundaries, so the general bounds are
 #
-# Inconclusive is optimal in the band 0.1 <= p <= 0.6667.  The numbers are
-# derived by ``chow_thresholds()`` from the registry constants, never typed as
-# verdict magic numbers elsewhere.
+#   tau_not_author = min( mc/(fa+mc), an/(fa-aa+an) )
+#   tau_author     = max( mc/(fa+mc), (mc-an)/(mc+aa-an) )
+#
+# with Inconclusive optimal on tau_not_author <= p <= tau_author.  The two
+# denominator terms fa-aa+an and mc+aa-an must be strictly positive: at zero
+# or below, one of the verdicts dominates Inconclusive for every posterior and
+# the corresponding finite Chow bound does not exist, so
+# ``chow_thresholds_for`` raises rather than returning a wrong limit.
+#
+# Default substitution (fa=10, mc=3, aa=an=1):
+#   mc/(fa+mc) = 3/13, an/(fa-aa+an) = 1/10, (mc-an)/(mc+aa-an) = 2/3
+#   tau_not_author = min(3/13, 1/10)      = 1/10   = 0.1
+#   tau_author     = max(3/13, 2/3)       = 2/3    = 0.6667
+# The numbers are derived by ``chow_thresholds()`` from the registry constants,
+# never typed as verdict magic numbers elsewhere.
 # ---------------------------------------------------------------------------
 
 LOSS_FALSE_ACCUSATION = 10.0
@@ -117,28 +127,59 @@ def chow_thresholds_for(
     loss_abstain_author,
     loss_abstain_not_author,
 ):
-    """Closed-form Chow bounds ``(tau_not_author, tau_author)``.
+    """General Chow bounds ``(tau_not_author, tau_author)``.
 
     ``loss_false_accusation`` is L(Not Author | Author) and
     ``loss_missed_cheater`` is L(Author | Not Author).  The two abstention
     costs are L(Inconclusive | Author) and L(Inconclusive | Not Author).
     L(correct) is zero by construction and does not appear in the formulas.
+
+    The bounds are
+
+        tau_not_author = min(mc/(fa+mc), an/(fa-aa+an))
+        tau_author     = max(mc/(fa+mc), (mc-an)/(mc+aa-an))
+
+    where ``fa=L(Not Author|Author)``, ``mc=L(Author|Not Author)``,
+    ``aa=L(Inconclusive|Author)`` and ``an=L(Inconclusive|Not Author)``.  With
+    ``aa=an=1`` they reduce exactly to the shipped ``(0.1, 2/3)`` bounds.
+
+    A denominator term of zero or below means one verdict dominates the
+    Inconclusive action for every posterior, so that finite Chow bound does not
+    exist; a clear ``ValueError`` is raised instead of a wrong limit.
     """
     false_accusation = float(loss_false_accusation)
     missed_cheater = float(loss_missed_cheater)
     abstain_author = float(loss_abstain_author)
     abstain_not_author = float(loss_abstain_not_author)
+    if false_accusation <= 0.0:
+        raise ValueError("loss_false_accusation must be positive")
     if missed_cheater <= 0.0:
         raise ValueError("loss_missed_cheater must be positive")
-    total = false_accusation + missed_cheater
-    tau_author = max(
-        missed_cheater / total,
-        1.0 - abstain_author / missed_cheater,
-    )
-    tau_not_author = min(
-        missed_cheater / total,
-        abstain_not_author / false_accusation,
-    )
+    if abstain_author < 0.0:
+        raise ValueError("loss_abstain_author must be non-negative")
+    if abstain_not_author < 0.0:
+        raise ValueError("loss_abstain_not_author must be non-negative")
+
+    base = missed_cheater / (false_accusation + missed_cheater)
+    not_author_denominator = false_accusation - abstain_author + abstain_not_author
+    author_denominator = missed_cheater + abstain_author - abstain_not_author
+    if not_author_denominator <= 0.0:
+        raise ValueError(
+            "fa - aa + an must be positive for a finite Not Author bound; "
+            "got %r, so Inconclusive dominates Not Author for every posterior"
+            % (not_author_denominator,)
+        )
+    if author_denominator <= 0.0:
+        raise ValueError(
+            "mc + aa - an must be positive for a finite Author bound; "
+            "got %r, so Inconclusive dominates Author for every posterior"
+            % (author_denominator,)
+        )
+
+    tau_not_author = min(base, abstain_not_author / not_author_denominator)
+    # (mc - an)/(mc + aa - an) rearranged as 1 - aa/(mc + aa - an): the
+    # equivalent arrangement keeps the shipped default bound bit-identical.
+    tau_author = max(base, 1.0 - abstain_author / author_denominator)
     return (tau_not_author, tau_author)
 
 
