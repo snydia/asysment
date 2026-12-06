@@ -83,6 +83,28 @@ def _sha256(path):
     return digest.hexdigest()
 
 
+def _run_partial(out_dir, *extra):
+    """Run without the implicit ``--fast`` so a subset can be requested."""
+    command = [
+        sys.executable,
+        SCRIPT,
+        "--backend",
+        "template",
+        "--out-dir",
+        out_dir,
+    ]
+    command.extend(extra)
+    return subprocess.run(
+        command,
+        cwd=ROOT,
+        env=_env(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        universal_newlines=True,
+        timeout=900,
+    )
+
+
 def _collect_strings(value, path, strings, keys):
     if isinstance(value, dict):
         for key, item in value.items():
@@ -354,6 +376,106 @@ class AblationSuiteTest(unittest.TestCase):
         self.assertIn("measured on this host", fast_notice)
         self.assertNotIn("six", fast_notice.lower())
         self.assertNotIn("template", fast_notice.lower())
+
+
+class PartialRunTest(unittest.TestCase):
+    """A ``--max-candidates`` subset with live progress on stderr.
+
+    ``--max-candidates 1`` runs twelve deterministic template interviews, so the
+    whole class stays fast while exercising the subset header, the honest
+    caveat and the zero-padded progress counter.
+    """
+
+    STRATEGIES = ("r1_policy", "naive_centrality", "fixed_script")
+    PROGRESS_PATTERN = re.compile(
+        r"^\[(\d{2})/12\] candidate=(candidate_\d{2}) persona=(\S+) strategy=(\S+)$"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp_dirs = []
+        cls.first = tempfile.mkdtemp(prefix="m8-part-a-")
+        cls.second = tempfile.mkdtemp(prefix="m8-part-b-")
+        cls.conflict = tempfile.mkdtemp(prefix="m8-part-c-")
+        cls._tmp_dirs.extend((cls.first, cls.second, cls.conflict))
+        extra = ("--max-candidates", "1", "--progress")
+        cls.result_one = _run_partial(cls.first, *extra)
+        cls.result_two = _run_partial(cls.second, *extra)
+        cls.result_conflict = _run_partial(
+            cls.conflict, "--fast", "--max-candidates", "2"
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        for path in cls._tmp_dirs:
+            shutil.rmtree(path, ignore_errors=True)
+
+    def _report(self):
+        with open(os.path.join(self.first, "ablation_report.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def _progress_lines(self, result):
+        return [line for line in result.stderr.splitlines() if line.strip()]
+
+    def test_subset_header_and_honest_caveat(self):
+        self.assertEqual(self.result_one.returncode, 0, self.result_one.stderr)
+        json_path = os.path.join(self.first, "ablation_report.json")
+        md_path = os.path.join(self.first, "ablation_report.md")
+        self.assertTrue(os.path.isfile(json_path))
+        self.assertTrue(os.path.isfile(md_path))
+        header = self._report()["header"]
+        self.assertEqual(header["candidate_count"], 1)
+        self.assertEqual(header["candidate_limit"], 1)
+        self.assertIs(header["fast"], False)
+        self.assertEqual(header["runs_per_strategy"], 4)
+        self.assertEqual(header["candidate_ids"], ["candidate_01"])
+        self.assertIn("--max-candidates 1", header["command"])
+        honesty = header["honesty_note"]
+        self.assertIn("1 candidate", honesty)
+        self.assertIn("not the full six-candidate protocol", honesty)
+        self.assertNotIn("--fast", honesty)
+
+    def test_progress_lines_are_complete_and_ordered(self):
+        lines = self._progress_lines(self.result_one)
+        self.assertEqual(len(lines), 12)
+        parsed = []
+        for line in lines:
+            match = self.PROGRESS_PATTERN.match(line)
+            self.assertIsNotNone(match, line)
+            counter, candidate_id, persona_id, strategy = match.groups()
+            self.assertEqual(candidate_id, "candidate_01")
+            self.assertIn(persona_id, PERSONAS)
+            self.assertIn(strategy, self.STRATEGIES)
+            parsed.append((int(counter), persona_id, strategy))
+        # Counter is a zero-padded 1..12 sequence in completion order.
+        self.assertEqual([item[0] for item in parsed], list(range(1, 13)))
+        # Run order: all r1_policy, then naive_centrality, then fixed_script.
+        observed = [item[2] for item in parsed]
+        expected = ["r1_policy"] * 4 + ["naive_centrality"] * 4 + ["fixed_script"] * 4
+        self.assertEqual(observed, expected)
+        # Every persona appears once per strategy, in the fixed persona order.
+        for start in (0, 4, 8):
+            self.assertEqual(
+                [item[1] for item in parsed[start : start + 4]], list(PERSONAS)
+            )
+
+    def test_two_subset_runs_are_byte_identical(self):
+        for name in ("ablation_report.json", "ablation_report.md"):
+            with self.subTest(file=name):
+                self.assertEqual(
+                    _sha256(os.path.join(self.first, name)),
+                    _sha256(os.path.join(self.second, name)),
+                )
+
+    def test_fast_and_max_candidates_conflict_is_a_usage_error(self):
+        self.assertNotEqual(self.result_conflict.returncode, 0)
+        stderr = self.result_conflict.stderr
+        self.assertIn("--fast and --max-candidates", stderr)
+        self.assertIn("usage", stderr.lower())
+        # No report is written when the arguments are rejected.
+        self.assertFalse(
+            os.path.isfile(os.path.join(self.conflict, "ablation_report.json"))
+        )
 
 
 if __name__ == "__main__":
