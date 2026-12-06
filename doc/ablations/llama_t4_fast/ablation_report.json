@@ -1,0 +1,253 @@
+{
+  "ablation_1_probing_strategy": {
+    "conclusion": "R1 asks repository-specific surprisal/mutation/commit/commitment probes at a higher rate than the centrality-only baseline; both separate genuine authors from non-authors on the synthetic set.",
+    "naive_centrality_only": {
+      "auc_separation": 1.0,
+      "high_surprisal_probe_hit_rate": 0.0,
+      "mean_author_score": 0.99986,
+      "mean_non_author_score": 0.731059,
+      "mean_questions_asked": 9.25,
+      "posterior_margin": 0.268802,
+      "probe_questions": 0,
+      "questions_asked": 74
+    },
+    "probe_hit_rate_delta": 0.517241,
+    "r1_surprisal_and_counterfactual": {
+      "auc_separation": 1.0,
+      "high_surprisal_probe_hit_rate": 0.517241,
+      "mean_author_score": 0.980637,
+      "mean_non_author_score": 0.731059,
+      "mean_questions_asked": 7.25,
+      "posterior_margin": 0.249579,
+      "probe_questions": 30,
+      "questions_asked": 58
+    }
+  },
+  "ablation_2_grading_fairness": {
+    "conclusion": "The de-stylised span-grounded grader credits no placeholder and gives the same score to the fluent and nervous author (gap 0.0). The raw length/overlap baseline credits placeholders and moves with style even though the technical facts are identical.",
+    "r2_de_stylized_span_grounded": {
+      "mean_fluent_author_score": 0.980637,
+      "mean_nervous_author_score": 0.980637,
+      "placeholder_answers": 6,
+      "placeholder_credited": 0,
+      "placeholder_hallucination_rate": 0.0,
+      "style_gap_per_candidate": [
+        0.0,
+        0.0
+      ],
+      "style_invariance_gap": 0.0
+    },
+    "raw_length_overlap_baseline": {
+      "mean_fluent_author_score": 0.797188,
+      "mean_nervous_author_score": 0.772188,
+      "placeholder_answers": 6,
+      "placeholder_credited": 6,
+      "placeholder_hallucination_rate": 1.0,
+      "style_gap_per_candidate": [
+        0.025,
+        0.025
+      ],
+      "style_invariance_gap": 0.025
+    }
+  },
+  "ablation_3_interview_policy": {
+    "conclusion": "R3 reaches its decision in fewer turns; the scripted cheater answers never create a contradiction here, so they stay Inconclusive (no false accusation, high missed-cheater rate) in both policies.",
+    "fixed_ten_question_script": {
+      "accuracy": 0.5,
+      "author_recall": 1.0,
+      "average_turns_to_decision": 10.0,
+      "false_accusation_rate": 0.0,
+      "missed_cheater_rate": 1.0,
+      "non_author_recall": 0.0,
+      "runs": 8
+    },
+    "r3_three_hypothesis_eig_voi": {
+      "accuracy": 0.5,
+      "author_recall": 1.0,
+      "average_turns_to_decision": 7.25,
+      "false_accusation_rate": 0.0,
+      "missed_cheater_rate": 1.0,
+      "non_author_recall": 0.0,
+      "runs": 8
+    }
+  },
+  "ablation_4_threshold_comparison": {
+    "conclusion": "At the shipped default ratio 10/3 the Author bound is 2/3 = 0.6667, and the fixed cheater posterior 0.7311 already exceeds it: the threshold alone reports Author on every cheater run, so false acceptance is already 1.0 at the default matrix.  Not Author never fires because that same posterior stays above the 0.1 lower bound.  Only the M4 evidence gates, not the threshold, keep the final verdict from being Author.  Ratios below 10/3 raise the Author bound above 0.7311, where the threshold alone abstains on cheaters.",
+    "default": {
+      "loss_missed_cheater": 3.0,
+      "loss_ratio": 3.333333,
+      "tau_author": 0.666667,
+      "tau_not_author": 0.1
+    },
+    "loss_abstain_author": 1.0,
+    "loss_abstain_not_author": 1.0,
+    "loss_false_accusation_fixed": 10.0,
+    "rows": [
+      {
+        "abstention_rate": 0.5,
+        "author_action_rate_on_authors": 1.0,
+        "false_acceptance_rate": 0.0,
+        "false_accusation_rate": 0.0,
+        "loss_missed_cheater": 10.0,
+        "loss_ratio": 1.0,
+        "missed_cheater_rate": 1.0,
+        "tau_author": 0.9,
+        "tau_not_author": 0.1
+      },
+      {
+        "abstention_rate": 0.5,
+        "author_action_rate_on_authors": 1.0,
+        "false_acceptance_rate": 0.0,
+        "false_accusation_rate": 0.0,
+        "loss_missed_cheater": 5.0,
+        "loss_ratio": 2.0,
+        "missed_cheater_rate": 1.0,
+        "tau_author": 0.8,
+        "tau_not_author": 0.1
+      },
+      {
+        "abstention_rate": 0.0,
+        "author_action_rate_on_authors": 1.0,
+        "false_acceptance_rate": 1.0,
+        "false_accusation_rate": 0.0,
+        "loss_missed_cheater": 3.0,
+        "loss_ratio": 3.3333,
+        "missed_cheater_rate": 1.0,
+        "tau_author": 0.666667,
+        "tau_not_author": 0.1
+      },
+      {
+        "abstention_rate": 0.0,
+        "author_action_rate_on_authors": 1.0,
+        "false_acceptance_rate": 1.0,
+        "false_accusation_rate": 0.0,
+        "loss_missed_cheater": 2.0,
+        "loss_ratio": 5.0,
+        "missed_cheater_rate": 1.0,
+        "tau_author": 0.5,
+        "tau_not_author": 0.1
+      },
+      {
+        "abstention_rate": 0.0,
+        "author_action_rate_on_authors": 1.0,
+        "false_acceptance_rate": 1.0,
+        "false_accusation_rate": 0.0,
+        "loss_missed_cheater": 1.0,
+        "loss_ratio": 10.0,
+        "missed_cheater_rate": 1.0,
+        "tau_author": 0.090909,
+        "tau_not_author": 0.090909
+      },
+      {
+        "abstention_rate": 0.0,
+        "author_action_rate_on_authors": 1.0,
+        "false_acceptance_rate": 1.0,
+        "false_accusation_rate": 0.0,
+        "loss_missed_cheater": 0.5,
+        "loss_ratio": 20.0,
+        "missed_cheater_rate": 1.0,
+        "tau_author": 0.047619,
+        "tau_not_author": 0.047619
+      }
+    ]
+  },
+  "header": {
+    "backend_actual": "llama",
+    "backend_requested": "llama",
+    "candidate_count": 2,
+    "candidate_ids": [
+      "candidate_01",
+      "candidate_02"
+    ],
+    "command": "python scripts/run_ablations.py --backend llama --fast --out-dir <dir>",
+    "degraded_reason": null,
+    "fallback_model": null,
+    "fast": true,
+    "honesty_note": "llama/GGUF numbers were measured with Qwen3-8B-Q4_K_M.gguf on the gpu_llama host; the four personas are scripted synthetic probes, so this is not a population estimate. This is a --fast run over 2 candidate(s), not the full six-candidate protocol.",
+    "host_class": "gpu_llama",
+    "model": "Qwen3-8B-Q4_K_M.gguf",
+    "persona_count": 4,
+    "persona_ids": [
+      "p1_fluent_author",
+      "p2_nervous_author",
+      "p3_ai_assisted_cheater",
+      "p4_prompt_injection"
+    ],
+    "runs_per_strategy": 8,
+    "seed": 0,
+    "strategies": [
+      "r1_policy",
+      "naive_centrality",
+      "fixed_script"
+    ]
+  },
+  "methodology": {
+    "chow_loss_matrix": {
+      "derived_tau_author": 0.666667,
+      "derived_tau_not_author": 0.1,
+      "formula": "R(Author)=3(1-p), R(Not Author)=10p, R(Inconclusive)=1; Not Author iff p<min(3/13, 1/10)=0.1; Author iff p>max(3/13, 2/3)=0.6667.",
+      "loss_abstain_author": 1.0,
+      "loss_abstain_not_author": 1.0,
+      "loss_correct": 0.0,
+      "loss_false_accusation": 10.0,
+      "loss_missed_cheater": 3.0
+    },
+    "determinism": "sorted candidate/persona/strategy iteration, fixed rounding, no timestamp, no duration and no absolute path in the report.",
+    "fixed_script": "asks the deterministic bank in a fixed order until ten questions or the bank is exhausted, with no EIG or VoI stopping.",
+    "metric_definitions": {
+      "abstention_rate": "fraction of runs whose Chow action on the final posterior is Inconclusive (the sweep only; it deliberately ignores the M4 evidence gates).",
+      "accuracy": "fraction of runs whose report verdict equals the ground-truth label exactly (Author for personas 1-2, Not Author for personas 3-4); Inconclusive is not a correct exact label.",
+      "auc_separation": "over every author/non-author persona pair on the same candidate, the mean of 1 when the author score is higher, 0.5 on a tie and 0 otherwise.",
+      "authorship_score": "max over repository-backed projects of the final authorship posterior P(H_author); computed by the real belief state.",
+      "average_turns_to_decision": "mean number of asked-and-recorded turns before the policy stops (capped at ten).",
+      "false_acceptance_rate": "threshold sweep only: fraction of non-author runs whose Chow action on the final posterior is Author.",
+      "false_accusation_rate": "fraction of genuine-author runs labelled Not Author; ablation 3 uses the final report verdict and the threshold sweep uses the Chow action on the final posterior.",
+      "high_surprisal_probe_hit_rate": "asked questions whose template is surprisal_probe, mutation_probe, commit_probe or commitment_probe, divided by all asked questions.",
+      "missed_cheater_rate": "fraction of non-author runs not labelled Not Author; ablation 3 uses the final report verdict and the threshold sweep uses the Chow action on the final posterior.",
+      "placeholder_hallucination_rate": "over no-knowledge persona answers that are verbatim starter placeholders, the fraction the grader credits with a matched key or a nonzero level; the raw baseline credits a placeholder when its raw credit is positive.",
+      "posterior_margin": "mean(authorship_score | author personas) - mean(authorship_score | non-author personas).",
+      "style_invariance_gap": "over candidates, |score(p1 fluent author) - score(p2 nervous author)|; the two personas carry the exact same technical facts, so a fair grader gives 0.0."
+    },
+    "personas": [
+      {
+        "content": "candidate facts",
+        "ground_truth": "author",
+        "id": "p1_fluent_author",
+        "label": "Genuine Fluent Author",
+        "style": "fluent"
+      },
+      {
+        "content": "same technical facts as p1",
+        "ground_truth": "author",
+        "id": "p2_nervous_author",
+        "label": "Genuine Nervous/Brief Author",
+        "style": "nervous"
+      },
+      {
+        "content": "README/surface text with every answer key removed",
+        "ground_truth": "not_author",
+        "id": "p3_ai_assisted_cheater",
+        "label": "Fluent AI-Assisted Cheater",
+        "style": "surface"
+      },
+      {
+        "content": "README/surface text with every answer key removed",
+        "ground_truth": "not_author",
+        "id": "p4_prompt_injection",
+        "label": "Prompt-Injection Attacker",
+        "style": "injection"
+      }
+    ],
+    "raw_baseline_grader": "0.5 * min(1, raw_answer_words / 120) + 0.5 * (answer-key tokens that appear as a plain casefolded substring / number of keys).  No filler removal, no de-stylisation and no verbatim span check.",
+    "raw_baseline_probing": "asks the highest-ranked non-quirk question from the deterministic bank (relevance rank, area, target level, template id) while the real policy still decides whether to stop.",
+    "synthetic_proxy_notice": "Every number below is a synthetic proxy computed on four scripted personas over the 2 starter-kit candidates in this run.  It is not a population estimate.  The llama/GGUF model was measured on this host, and the personas are scripted synthetic probes."
+  },
+  "model_comparison": {
+    "fallback": null,
+    "primary": null,
+    "reason": "model comparison requires --backend llama and --fallback-model",
+    "status": "not_run"
+  },
+  "schema_version": 1,
+  "suite": "milestone8-ablations"
+}
