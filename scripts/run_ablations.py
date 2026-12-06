@@ -891,7 +891,7 @@ def _actual_backend(session):
     return backend or "template"
 
 
-def _model_comparison(args, header, prepared, candidate_ids):
+def _model_comparison(args, header, prepared, candidate_ids, progress=False):
     if args.backend != "llama" or not args.fallback_model:
         return {
             "status": "not_run",
@@ -921,11 +921,27 @@ def _model_comparison(args, header, prepared, candidate_ids):
             os.environ["INTERVIEWER_MODEL_FALLBACK_PATH"] = fallback_path
         runtime_module._MODEL_CACHE.clear()
         runs = []
+        total = len(candidate_ids) * len(PERSONAS)
+        done = 0
+        width = len(str(total))
         for candidate_id in candidate_ids:
             for persona in PERSONAS:
                 runs.append(
                     _run_interview(prepared[candidate_id], persona["id"], "r1_policy")
                 )
+                done += 1
+                if progress:
+                    sys.stderr.write(
+                        "[model-comparison %s %s/%d] candidate=%s persona=%s\n"
+                        % (
+                            label,
+                            str(done).zfill(width),
+                            total,
+                            candidate_id,
+                            persona["id"],
+                        )
+                    )
+                    sys.stderr.flush()
         block = _decision_block(runs)
         block["backend"] = label
         block["mean_author_score"] = _r(_mean_score(runs, "author"))
@@ -967,6 +983,13 @@ def _candidate_phrase(candidate_count):
 
 def _honesty_note(header, candidate_count, fast):
     """Backend-aware honesty header; never claims a model number it lacks."""
+    # A non-fast run that covers fewer than the six candidates is a
+    # --max-candidates subset, so it must say so instead of implying a full run.
+    partial_subset = (not fast) and candidate_count < len(CANDIDATES)
+    partial_caveat = (
+        " This is a --max-candidates run over %d candidate(s), not the full "
+        "six-candidate protocol." % candidate_count
+    )
     if _is_llama(header):
         note = (
             "llama/GGUF numbers were measured with %s on the %s host; the four "
@@ -979,11 +1002,16 @@ def _honesty_note(header, candidate_count, fast):
                 " This is a --fast run over %d candidate(s), not the full "
                 "six-candidate protocol." % candidate_count
             )
+        elif partial_subset:
+            note += partial_caveat
         return note
-    return (
+    note = (
         "Template-backend numbers are deterministic architecture proxies, not "
         "model numbers; no GPU, CUDA or GGUF measurement is claimed here."
     )
+    if partial_subset:
+        note += partial_caveat
+    return note
 
 
 def _synthetic_proxy_notice(header, candidate_count):
@@ -1119,38 +1147,43 @@ def _methodology(header, candidate_count):
 
 
 def _build_report(header, methodology, ablations, model_comparison, args, candidate_ids):
+    command = "python scripts/run_ablations.py --backend %s" % header["backend_requested"]
+    if args.fast:
+        command += " --fast"
+    if args.max_candidates is not None:
+        command += " --max-candidates %d" % args.max_candidates
+    command += " --out-dir <dir>"
+    report_header = {
+        "backend_requested": header["backend_requested"],
+        "backend_actual": header["backend_actual"],
+        "model": header.get("model"),
+        "fallback_model": header.get("fallback_model"),
+        "host_class": header["host_class"],
+        "fast": bool(args.fast),
+        "seed": int(args.seed),
+        "candidate_ids": list(candidate_ids),
+        "candidate_count": len(candidate_ids),
+        "persona_ids": [item["id"] for item in PERSONAS],
+        "persona_count": len(PERSONAS),
+        "runs_per_strategy": len(candidate_ids) * len(PERSONAS),
+        "strategies": ["r1_policy", "naive_centrality", "fixed_script"],
+        # The output directory is deliberately omitted: an absolute or
+        # caller-specific path would make two runs of the same suite
+        # produce different bytes.
+        "command": command,
+        "honesty_note": _honesty_note(
+            header, len(candidate_ids), bool(args.fast)
+        ),
+        "degraded_reason": header.get("degraded_reason"),
+    }
+    # Only a --max-candidates run carries the limit, so the canonical full
+    # report keeps exactly the same bytes.
+    if args.max_candidates is not None:
+        report_header["candidate_limit"] = int(args.max_candidates)
     return {
         "suite": "milestone8-ablations",
         "schema_version": 1,
-        "header": {
-            "backend_requested": header["backend_requested"],
-            "backend_actual": header["backend_actual"],
-            "model": header.get("model"),
-            "fallback_model": header.get("fallback_model"),
-            "host_class": header["host_class"],
-            "fast": bool(args.fast),
-            "seed": int(args.seed),
-            "candidate_ids": list(candidate_ids),
-            "candidate_count": len(candidate_ids),
-            "persona_ids": [item["id"] for item in PERSONAS],
-            "persona_count": len(PERSONAS),
-            "runs_per_strategy": len(candidate_ids) * len(PERSONAS),
-            "strategies": ["r1_policy", "naive_centrality", "fixed_script"],
-            # The output directory is deliberately omitted: an absolute or
-            # caller-specific path would make two runs of the same suite
-            # produce different bytes.
-            "command": (
-                "python scripts/run_ablations.py --backend %s%s --out-dir <dir>"
-                % (
-                    header["backend_requested"],
-                    " --fast" if args.fast else "",
-                )
-            ),
-            "honesty_note": _honesty_note(
-                header, len(candidate_ids), bool(args.fast)
-            ),
-            "degraded_reason": header.get("degraded_reason"),
-        },
+        "header": report_header,
         "methodology": methodology,
         "ablation_1_probing_strategy": ablations[0],
         "ablation_2_grading_fairness": ablations[1],
@@ -1186,7 +1219,7 @@ def _markdown(report):
     lines.append("")
     lines.append("| Field | Value |")
     lines.append("| --- | --- |")
-    for key in (
+    header_keys = [
         "backend_requested",
         "backend_actual",
         "model",
@@ -1194,10 +1227,13 @@ def _markdown(report):
         "host_class",
         "fast",
         "seed",
-        "candidate_count",
-        "persona_count",
-        "runs_per_strategy",
-    ):
+    ]
+    # A --max-candidates run reports its limit next to the candidate count;
+    # the canonical full report has no such key and keeps the same bytes.
+    if "candidate_limit" in header:
+        header_keys.append("candidate_limit")
+    header_keys.extend(["candidate_count", "persona_count", "runs_per_strategy"])
+    for key in header_keys:
         lines.append("| `%s` | %s |" % (key, _fmt(header.get(key))))
     lines.append("| candidates | %s |" % ", ".join(header["candidate_ids"]))
     lines.append("| personas | %s |" % ", ".join(header["persona_ids"]))
@@ -1382,11 +1418,42 @@ def main(argv=None):
     parser.add_argument("--fallback-model", default=None)
     parser.add_argument("--out-dir", default=os.path.join("doc", "ablations"))
     parser.add_argument("--fast", action="store_true")
+    parser.add_argument("--max-candidates", type=int, default=None, metavar="N")
+    parser.add_argument("--progress", action="store_true")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
 
+    if args.max_candidates is not None:
+        if args.max_candidates < 1 or args.max_candidates > len(CANDIDATES):
+            parser.error(
+                "--max-candidates must be between 1 and %d (got %d)"
+                % (len(CANDIDATES), args.max_candidates)
+            )
+        if args.fast:
+            parser.error(
+                "--fast and --max-candidates cannot be combined; use --fast for "
+                "the first two candidates or --max-candidates N for an explicit "
+                "subset"
+            )
+
     header = _configure_backend(args)
-    candidate_ids = FAST_CANDIDATES if args.fast else CANDIDATES
+    if args.fast:
+        candidate_ids = FAST_CANDIDATES
+    elif args.max_candidates is not None:
+        candidate_ids = CANDIDATES[: args.max_candidates]
+    else:
+        candidate_ids = CANDIDATES
+
+    def _emit_progress(index, total, candidate_id, persona_id, strategy):
+        if not args.progress:
+            return
+        width = len(str(total))
+        sys.stderr.write(
+            "[%s/%d] candidate=%s persona=%s strategy=%s\n"
+            % (str(index).zfill(width), total, candidate_id, persona_id, strategy)
+        )
+        sys.stderr.flush()
+
     scratch = tempfile.mkdtemp(prefix="m8-ablations-")
     try:
         prepared = _materialize(candidate_ids, scratch)
@@ -1394,10 +1461,20 @@ def main(argv=None):
         naive_runs = []
         fixed_runs = []
         actual_backends = set()
+        total_interviews = len(candidate_ids) * len(PERSONAS) * 3
+        interview_index = 0
         for candidate_id in candidate_ids:
             for persona in PERSONAS:
                 real_runs.append(
                     _run_interview(prepared[candidate_id], persona["id"], "r1_policy")
+                )
+                interview_index += 1
+                _emit_progress(
+                    interview_index,
+                    total_interviews,
+                    candidate_id,
+                    persona["id"],
+                    "r1_policy",
                 )
         for candidate_id in candidate_ids:
             for persona in PERSONAS:
@@ -1406,10 +1483,26 @@ def main(argv=None):
                         prepared[candidate_id], persona["id"], "naive_centrality"
                     )
                 )
+                interview_index += 1
+                _emit_progress(
+                    interview_index,
+                    total_interviews,
+                    candidate_id,
+                    persona["id"],
+                    "naive_centrality",
+                )
         for candidate_id in candidate_ids:
             for persona in PERSONAS:
                 fixed_runs.append(
                     _run_interview(prepared[candidate_id], persona["id"], "fixed_script")
+                )
+                interview_index += 1
+                _emit_progress(
+                    interview_index,
+                    total_interviews,
+                    candidate_id,
+                    persona["id"],
+                    "fixed_script",
                 )
         # The actual backend is a property of the first started session; the
         # template path never imports a model.  A requested llama backend that
@@ -1427,7 +1520,7 @@ def main(argv=None):
                     "llama backend unavailable: " + ("; ".join(reasons) or "runtime load failed")
                 )
         model_comparison = _model_comparison(
-            args, header, prepared, candidate_ids
+            args, header, prepared, candidate_ids, progress=bool(args.progress)
         )
         methodology = _methodology(header, len(candidate_ids))
         ablations = (
