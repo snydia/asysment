@@ -4,54 +4,62 @@
     "naive_centrality_only": {
       "auc_separation": 1.0,
       "high_surprisal_probe_hit_rate": 0.0,
-      "mean_author_score": 0.99986,
+      "mean_author_score": 0.99991,
       "mean_non_author_score": 0.731059,
-      "mean_questions_asked": 9.25,
-      "posterior_margin": 0.268802,
+      "mean_questions_asked": 9.5,
+      "posterior_margin": 0.268851,
       "probe_questions": 0,
-      "questions_asked": 74
+      "questions_asked": 228
     },
-    "probe_hit_rate_delta": 0.517241,
+    "probe_hit_rate_delta": 0.546512,
     "r1_surprisal_and_counterfactual": {
       "auc_separation": 1.0,
-      "high_surprisal_probe_hit_rate": 0.517241,
-      "mean_author_score": 0.980637,
+      "high_surprisal_probe_hit_rate": 0.546512,
+      "mean_author_score": 0.978016,
       "mean_non_author_score": 0.731059,
-      "mean_questions_asked": 7.25,
-      "posterior_margin": 0.249579,
-      "probe_questions": 30,
-      "questions_asked": 58
+      "mean_questions_asked": 7.166667,
+      "posterior_margin": 0.246958,
+      "probe_questions": 94,
+      "questions_asked": 172
     }
   },
   "ablation_2_grading_fairness": {
     "conclusion": "The de-stylised span-grounded grader credits no placeholder and gives the same score to the fluent and nervous author (gap 0.0). The raw length/overlap baseline credits placeholders and moves with style even though the technical facts are identical.",
     "r2_de_stylized_span_grounded": {
-      "mean_fluent_author_score": 0.980637,
-      "mean_nervous_author_score": 0.980637,
-      "placeholder_answers": 6,
+      "mean_fluent_author_score": 0.978016,
+      "mean_nervous_author_score": 0.978016,
+      "placeholder_answers": 18,
       "placeholder_credited": 0,
       "placeholder_hallucination_rate": 0.0,
       "style_gap_per_candidate": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
         0.0,
         0.0
       ],
       "style_invariance_gap": 0.0
     },
     "raw_length_overlap_baseline": {
-      "mean_fluent_author_score": 0.797188,
-      "mean_nervous_author_score": 0.772188,
-      "placeholder_answers": 6,
-      "placeholder_credited": 6,
+      "mean_fluent_author_score": 0.785764,
+      "mean_nervous_author_score": 0.761458,
+      "placeholder_answers": 18,
+      "placeholder_credited": 18,
       "placeholder_hallucination_rate": 1.0,
       "style_gap_per_candidate": [
         0.025,
-        0.025
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.020833
       ],
-      "style_invariance_gap": 0.025
+      "style_invariance_gap": 0.024306
     }
   },
   "ablation_3_interview_policy": {
-    "conclusion": "R3 reaches its decision in fewer turns; on the template backend the deterministic grader never turns missing knowledge into a contradiction, so cheaters stay Inconclusive (no false accusation, high missed-cheater rate) in both policies.",
+    "conclusion": "R3 reaches its decision in fewer turns; the scripted cheater answers never create a contradiction here, so they stay Inconclusive (no false accusation, high missed-cheater rate) in both policies.",
     "fixed_ten_question_script": {
       "accuracy": 0.5,
       "author_recall": 1.0,
@@ -59,16 +67,16 @@
       "false_accusation_rate": 0.0,
       "missed_cheater_rate": 1.0,
       "non_author_recall": 0.0,
-      "runs": 8
+      "runs": 24
     },
     "r3_three_hypothesis_eig_voi": {
       "accuracy": 0.5,
       "author_recall": 1.0,
-      "average_turns_to_decision": 7.25,
+      "average_turns_to_decision": 7.166667,
       "false_accusation_rate": 0.0,
       "missed_cheater_rate": 1.0,
       "non_author_recall": 0.0,
-      "runs": 8
+      "runs": 24
     }
   },
   "ablation_4_threshold_comparison": {
@@ -152,20 +160,24 @@
     ]
   },
   "header": {
-    "backend_actual": "llama",
-    "backend_requested": "llama",
-    "candidate_count": 2,
+    "backend_actual": "template",
+    "backend_requested": "template",
+    "candidate_count": 6,
     "candidate_ids": [
       "candidate_01",
-      "candidate_02"
+      "candidate_02",
+      "candidate_03",
+      "candidate_04",
+      "candidate_05",
+      "candidate_06"
     ],
-    "command": "python scripts/run_ablations.py --backend llama --fast --out-dir <dir>",
+    "command": "python scripts/run_ablations.py --backend template --out-dir <dir>",
     "degraded_reason": null,
     "fallback_model": null,
-    "fast": true,
+    "fast": false,
     "honesty_note": "Template-backend numbers are deterministic architecture proxies, not model numbers; no GPU, CUDA or GGUF measurement is claimed here.",
-    "host_class": "gpu_llama",
-    "model": "Qwen3-8B-Q4_K_M.gguf",
+    "host_class": "cpu_template",
+    "model": null,
     "persona_count": 4,
     "persona_ids": [
       "p1_fluent_author",
@@ -173,7 +185,7 @@
       "p3_ai_assisted_cheater",
       "p4_prompt_injection"
     ],
-    "runs_per_strategy": 8,
+    "runs_per_strategy": 24,
     "seed": 0,
     "strategies": [
       "r1_policy",
@@ -240,7 +252,7 @@
     ],
     "raw_baseline_grader": "0.5 * min(1, raw_answer_words / 120) + 0.5 * (answer-key tokens that appear as a plain casefolded substring / number of keys).  No filler removal, no de-stylisation and no verbatim span check.",
     "raw_baseline_probing": "asks the highest-ranked non-quirk question from the deterministic bank (relevance rank, area, target level, template id) while the real policy still decides whether to stop.",
-    "synthetic_proxy_notice": "Every number below is a synthetic proxy computed on four scripted personas over the six starter-kit candidates.  It is not a population estimate and, with --backend template, it is not a model measurement."
+    "synthetic_proxy_notice": "Every number below is a synthetic proxy computed on four scripted personas over all six starter-kit candidates.  It is not a population estimate.  With --backend template this is not a model measurement."
   },
   "model_comparison": {
     "fallback": null,

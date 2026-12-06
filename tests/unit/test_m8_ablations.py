@@ -6,7 +6,8 @@ four ablations and the full persona set without leaking a timestamp, a duration
 or an absolute path, and the model comparison must honestly say ``not_run`` on a
 CPU host.  A third run under ``-W error`` proves the new script raises no
 warnings.  The committed full report (six candidates) is checked as well, so the
-fast run still proves coverage of the whole candidate universe.
+fast run still proves coverage of the whole candidate universe, and the archived
+``llama_t4_fast`` report is checked for backend-aware honesty strings.
 """
 
 import hashlib
@@ -259,6 +260,100 @@ class AblationSuiteTest(unittest.TestCase):
             _sha256(self._json_path(self.werror)),
             _sha256(self._json_path(self.first)),
         )
+
+    def test_root_full_report_keeps_the_honest_template_strings(self):
+        committed = os.path.join(ROOT, "doc", "ablations", "ablation_report.json")
+        with open(committed, encoding="utf-8") as handle:
+            full_report = json.load(handle)
+        header = full_report["header"]
+        self.assertEqual(header["backend_actual"], "template")
+        self.assertEqual(header["host_class"], "cpu_template")
+        self.assertFalse(header["fast"])
+        self.assertEqual(header["candidate_count"], 6)
+        self.assertIn("Template-backend", header["honesty_note"])
+        notice = full_report["methodology"]["synthetic_proxy_notice"]
+        self.assertIn("all six starter-kit candidates", notice)
+        self.assertIn("not a model measurement", notice)
+
+    def test_archived_llama_t4_fast_report_is_backend_aware(self):
+        committed = os.path.join(
+            ROOT, "doc", "ablations", "llama_t4_fast", "ablation_report.json"
+        )
+        with open(committed, encoding="utf-8") as handle:
+            report = json.load(handle)
+        header = report["header"]
+        self.assertEqual(header["backend_requested"], "llama")
+        self.assertEqual(header["backend_actual"], "llama")
+        self.assertEqual(header["host_class"], "gpu_llama")
+        self.assertTrue(header["fast"])
+        self.assertEqual(header["candidate_count"], 2)
+
+        honesty = header["honesty_note"]
+        self.assertNotIn("Template-backend", honesty)
+        self.assertIn("llama/GGUF", honesty)
+        self.assertIn("--fast", honesty)
+        self.assertIn("2 candidate", honesty)
+        self.assertIn("not the full six-candidate protocol", honesty)
+
+        notice = report["methodology"]["synthetic_proxy_notice"]
+        self.assertIn("2 starter-kit candidates", notice)
+        self.assertNotIn("six", notice.lower())
+        self.assertIn("llama/GGUF", notice)
+        self.assertNotIn("template backend", report["ablation_3_interview_policy"]["conclusion"].lower())
+
+        with open(
+            os.path.join(ROOT, "doc", "ablations", "llama_t4_fast", "ablation_report.md"),
+            encoding="utf-8",
+        ) as handle:
+            markdown = handle.read()
+        self.assertIn(honesty, markdown)
+        self.assertIn(notice, markdown)
+
+    def test_honesty_and_methodology_helpers_cover_both_backends(self):
+        spec = importlib.util.spec_from_file_location("run_ablations_helpers", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        template_header = {
+            "backend_actual": "template",
+            "host_class": "cpu_template",
+            "model": None,
+        }
+        template_note = module._honesty_note(template_header, 6, False)
+        self.assertIn("Template-backend", template_note)
+        self.assertIn("no GPU, CUDA or GGUF measurement", template_note)
+
+        llama_header = {
+            "backend_actual": "llama",
+            "host_class": "gpu_llama",
+            "model": "Qwen3-8B-Q4_K_M.gguf",
+        }
+        full_note = module._honesty_note(llama_header, 6, False)
+        self.assertIn("llama/GGUF", full_note)
+        self.assertIn("Qwen3-8B-Q4_K_M.gguf", full_note)
+        self.assertIn("gpu_llama", full_note)
+        self.assertIn("scripted synthetic probes", full_note)
+        self.assertIn("not a population estimate", full_note)
+        self.assertNotIn("--fast", full_note)
+
+        fast_note = module._honesty_note(llama_header, 2, True)
+        self.assertIn("--fast", fast_note)
+        self.assertIn("2 candidate", fast_note)
+        self.assertIn("not the full six-candidate protocol", fast_note)
+
+        self.assertIn(
+            "all six starter-kit candidates",
+            module._synthetic_proxy_notice(template_header, 6),
+        )
+        self.assertIn(
+            "not a model measurement",
+            module._synthetic_proxy_notice(template_header, 6),
+        )
+        fast_notice = module._synthetic_proxy_notice(llama_header, 2)
+        self.assertIn("2 starter-kit candidates", fast_notice)
+        self.assertIn("measured on this host", fast_notice)
+        self.assertNotIn("six", fast_notice.lower())
+        self.assertNotIn("template", fast_notice.lower())
 
 
 if __name__ == "__main__":

@@ -725,16 +725,19 @@ def _decision_block(runs):
     }
 
 
+# Backend-neutral: true for both the template runtime and a real llama model.
+ABLATION_3_CONCLUSION = (
+    "R3 reaches its decision in fewer turns; the scripted cheater answers never "
+    "create a contradiction here, so they stay Inconclusive (no false "
+    "accusation, high missed-cheater rate) in both policies."
+)
+
+
 def _ablation_3(real_runs, fixed_runs):
     return {
         "r3_three_hypothesis_eig_voi": _decision_block(real_runs),
         "fixed_ten_question_script": _decision_block(fixed_runs),
-        "conclusion": (
-            "R3 reaches its decision in fewer turns; on the template backend "
-            "the deterministic grader never turns missing knowledge into a "
-            "contradiction, so cheaters stay Inconclusive (no false accusation, "
-            "high missed-cheater rate) in both policies."
-        ),
+        "conclusion": ABLATION_3_CONCLUSION,
     }
 
 
@@ -948,17 +951,63 @@ def _model_comparison(args, header, prepared, candidate_ids):
 # ---------------------------------------------------------------------------
 
 
-def _methodology(header):
+def _is_llama(header):
+    """True when the run's numbers came from a real llama/GGUF model."""
+    return header.get("backend_actual") == "llama"
+
+
+def _candidate_phrase(candidate_count):
+    """Describe the candidate universe actually covered by this run."""
+    if candidate_count == len(CANDIDATES):
+        return "all six starter-kit candidates"
+    if candidate_count == 1:
+        return "the single starter-kit candidate in this run"
+    return "the %d starter-kit candidates in this run" % candidate_count
+
+
+def _honesty_note(header, candidate_count, fast):
+    """Backend-aware honesty header; never claims a model number it lacks."""
+    if _is_llama(header):
+        note = (
+            "llama/GGUF numbers were measured with %s on the %s host; the four "
+            "personas are scripted synthetic probes, so this is not a "
+            "population estimate."
+            % (header.get("model") or "the configured GGUF model", header.get("host_class"))
+        )
+        if fast:
+            note += (
+                " This is a --fast run over %d candidate(s), not the full "
+                "six-candidate protocol." % candidate_count
+            )
+        return note
+    return (
+        "Template-backend numbers are deterministic architecture proxies, not "
+        "model numbers; no GPU, CUDA or GGUF measurement is claimed here."
+    )
+
+
+def _synthetic_proxy_notice(header, candidate_count):
+    """Synthetic-proxy disclaimer naming the real candidate count and backend."""
+    if _is_llama(header):
+        backend_sentence = (
+            "  The llama/GGUF model was measured on this host, and the personas "
+            "are scripted synthetic probes."
+        )
+    else:
+        backend_sentence = "  With --backend template this is not a model measurement."
+    return (
+        "Every number below is a synthetic proxy computed on four scripted "
+        "personas over %s.  It is not a population estimate.%s"
+        % (_candidate_phrase(candidate_count), backend_sentence)
+    )
+
+
+def _methodology(header, candidate_count):
     from interviewer.heuristics import chow_thresholds
 
     low, high = chow_thresholds()
     return {
-        "synthetic_proxy_notice": (
-            "Every number below is a synthetic proxy computed on four scripted "
-            "personas over the six starter-kit candidates.  It is not a "
-            "population estimate and, with --backend template, it is not a "
-            "model measurement."
-        ),
+        "synthetic_proxy_notice": _synthetic_proxy_notice(header, candidate_count),
         "personas": [
             {
                 "id": item["id"],
@@ -1097,10 +1146,8 @@ def _build_report(header, methodology, ablations, model_comparison, args, candid
                     " --fast" if args.fast else "",
                 )
             ),
-            "honesty_note": (
-                "Template-backend numbers are deterministic architecture "
-                "proxies, not model numbers; no GPU, CUDA or GGUF measurement "
-                "is claimed here."
+            "honesty_note": _honesty_note(
+                header, len(candidate_ids), bool(args.fast)
             ),
             "degraded_reason": header.get("degraded_reason"),
         },
@@ -1382,7 +1429,7 @@ def main(argv=None):
         model_comparison = _model_comparison(
             args, header, prepared, candidate_ids
         )
-        methodology = _methodology(header)
+        methodology = _methodology(header, len(candidate_ids))
         ablations = (
             _ablation_1(real_runs, naive_runs),
             _ablation_2(real_runs),
