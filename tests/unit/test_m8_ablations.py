@@ -415,7 +415,11 @@ class PartialRunTest(unittest.TestCase):
             return json.load(handle)
 
     def _progress_lines(self, result):
-        return [line for line in result.stderr.splitlines() if line.strip()]
+        return [
+            line
+            for line in result.stderr.splitlines()
+            if line.strip() and " turn " not in line
+        ]
 
     def test_subset_header_and_honest_caveat(self):
         self.assertEqual(self.result_one.returncode, 0, self.result_one.stderr)
@@ -476,6 +480,76 @@ class PartialRunTest(unittest.TestCase):
         self.assertFalse(
             os.path.isfile(os.path.join(self.conflict, "ablation_report.json"))
         )
+
+
+class TurnProgressTest(unittest.TestCase):
+    """Per-turn progress lines and the append-only progress file.
+
+    A single-interview template run emits ten turn lines for each of its twelve
+    interviews, so a long llama run shows activity between completed interviews.
+    """
+
+    TURN_PATTERN = re.compile(
+        r"^\[(\d{2})/12\] turn (\d{1,2})/10 "
+        r"candidate=(candidate_\d{2}) persona=(\S+) strategy=(\S+) "
+        r"elapsed=(\d{2}:\d{2}:\d{2}) eta=(\d{2}:\d{2}:\d{2})$"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = tempfile.mkdtemp(prefix="m8-turns-")
+        cls.progress_path = os.path.join(cls.out, "progress.log")
+        cls.result = _run_partial(
+            cls.out, "--max-candidates", "1", "--progress-file", cls.progress_path
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.out, ignore_errors=True)
+
+    def test_run_succeeds(self):
+        self.assertEqual(self.result.returncode, 0, self.result.stderr)
+        self.assertTrue(
+            os.path.isfile(os.path.join(self.out, "ablation_report.json"))
+        )
+
+    def test_turn_lines_are_well_formed_and_ordered(self):
+        lines = [
+            line for line in self.result.stderr.splitlines() if " turn " in line
+        ]
+        # An interview stops before ten turns when no question can be asked, so
+        # the total is at most twelve interviews times ten turns.
+        self.assertLessEqual(len(lines), 120)
+        self.assertGreaterEqual(len(lines), 12 * 8)
+        parsed = []
+        for line in lines:
+            match = self.TURN_PATTERN.match(line)
+            self.assertIsNotNone(match, line)
+            counter, turn, candidate_id, persona_id, strategy = match.groups()[:5]
+            self.assertEqual(candidate_id, "candidate_01")
+            self.assertIn(persona_id, PERSONAS)
+            parsed.append((int(counter), int(turn), strategy))
+        # Every interview reports turn 1 before its completion line.
+        first_turns = [item for item in parsed if item[1] == 1]
+        self.assertEqual([item[0] for item in first_turns], list(range(1, 13)))
+        # Turns ascend inside one interview.
+        for counter in range(1, 13):
+            turns = [item[1] for item in parsed if item[0] == counter]
+            self.assertEqual(turns, list(range(1, len(turns) + 1)))
+        self.assertEqual(parsed[0][2], "r1_policy")
+        self.assertEqual(parsed[-1][2], "fixed_script")
+
+    def test_progress_file_matches_stderr(self):
+        with open(self.progress_path, encoding="utf-8") as handle:
+            file_lines = [line.rstrip("\n") for line in handle if line.strip()]
+        stderr_lines = [
+            line for line in self.result.stderr.splitlines() if line.strip()
+        ]
+        self.assertEqual(file_lines, stderr_lines)
+
+    def test_progress_file_implies_progress(self):
+        self.assertNotIn("--progress ", self.result.stderr)
+        self.assertIn(" turn 1/10 ", self.result.stderr)
 
 
 if __name__ == "__main__":

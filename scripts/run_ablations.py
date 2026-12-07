@@ -39,6 +39,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -446,8 +447,13 @@ def _ask(session, candidate, suggestion=None):
     session.asked(candidate.question)
 
 
-def _run_interview(prepared_candidate, persona_id, strategy):
-    """Run one persona on one candidate with one probing strategy."""
+def _run_interview(prepared_candidate, persona_id, strategy, on_turn=None):
+    """Run one persona on one candidate with one probing strategy.
+
+    ``on_turn`` is an optional callable ``(turn_index, turn_total)`` invoked
+    after every recorded turn, so a caller can report live progress while a
+    single interview is still running.
+    """
     candidate_info = prepared_candidate["candidate"]
     session = _new_session(prepared_candidate["params"])
     book = PersonaBook(persona_id)
@@ -500,6 +506,8 @@ def _run_interview(prepared_candidate, persona_id, strategy):
                 "answer_words": _raw_words(answer),
             }
         )
+        if on_turn is not None:
+            on_turn(len(turn_records), MAX_QUESTIONS)
 
     report = session.report()
     repo_projects = [project for project in session.projects if project.repo is not None]
@@ -1420,8 +1428,17 @@ def main(argv=None):
     parser.add_argument("--fast", action="store_true")
     parser.add_argument("--max-candidates", type=int, default=None, metavar="N")
     parser.add_argument("--progress", action="store_true")
+    parser.add_argument(
+        "--progress-file",
+        default=None,
+        metavar="PATH",
+        help="append each progress line to PATH as well as stderr",
+    )
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
+
+    if args.progress_file:
+        args.progress = True
 
     if args.max_candidates is not None:
         if args.max_candidates < 1 or args.max_candidates > len(CANDIDATES):
@@ -1444,15 +1461,71 @@ def main(argv=None):
     else:
         candidate_ids = CANDIDATES
 
+    progress_started = time.monotonic()
+
+    def _progress_write(line):
+        text = line if line.endswith("\n") else line + "\n"
+        sys.stderr.write(text)
+        sys.stderr.flush()
+        if args.progress_file:
+            with open(args.progress_file, "a", encoding="utf-8") as handle:
+                handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
+
+    def _format_duration(seconds):
+        seconds = int(max(0.0, seconds))
+        return "%02d:%02d:%02d" % (seconds // 3600, (seconds % 3600) // 60, seconds % 60)
+
+    def _emit_turn(index, total, done, turn_index, turn_total, candidate_id, persona_id, strategy):
+        if not args.progress:
+            return
+        width = len(str(total))
+        elapsed = time.monotonic() - progress_started
+        remaining = 0.0
+        if done:
+            remaining = elapsed / done * (total - done)
+        _progress_write(
+            "[%s/%d] turn %d/%d candidate=%s persona=%s strategy=%s elapsed=%s eta=%s"
+            % (
+                str(index).zfill(width),
+                total,
+                turn_index,
+                turn_total,
+                candidate_id,
+                persona_id,
+                strategy,
+                _format_duration(elapsed),
+                _format_duration(remaining),
+            )
+        )
+
     def _emit_progress(index, total, candidate_id, persona_id, strategy):
         if not args.progress:
             return
         width = len(str(total))
-        sys.stderr.write(
-            "[%s/%d] candidate=%s persona=%s strategy=%s\n"
+        _progress_write(
+            "[%s/%d] candidate=%s persona=%s strategy=%s"
             % (str(index).zfill(width), total, candidate_id, persona_id, strategy)
         )
-        sys.stderr.flush()
+
+    def _turn_reporter(index, total, done, candidate_id, persona_id, strategy):
+        if not args.progress:
+            return None
+
+        def report(turn_index, turn_total):
+            _emit_turn(
+                index,
+                total,
+                done,
+                turn_index,
+                turn_total,
+                candidate_id,
+                persona_id,
+                strategy,
+            )
+
+        return report
 
     scratch = tempfile.mkdtemp(prefix="m8-ablations-")
     try:
@@ -1466,7 +1539,19 @@ def main(argv=None):
         for candidate_id in candidate_ids:
             for persona in PERSONAS:
                 real_runs.append(
-                    _run_interview(prepared[candidate_id], persona["id"], "r1_policy")
+                    _run_interview(
+                        prepared[candidate_id],
+                        persona["id"],
+                        "r1_policy",
+                        on_turn=_turn_reporter(
+                            interview_index + 1,
+                            total_interviews,
+                            interview_index,
+                            candidate_id,
+                            persona["id"],
+                            "r1_policy",
+                        ),
+                    )
                 )
                 interview_index += 1
                 _emit_progress(
@@ -1480,7 +1565,17 @@ def main(argv=None):
             for persona in PERSONAS:
                 naive_runs.append(
                     _run_interview(
-                        prepared[candidate_id], persona["id"], "naive_centrality"
+                        prepared[candidate_id],
+                        persona["id"],
+                        "naive_centrality",
+                        on_turn=_turn_reporter(
+                            interview_index + 1,
+                            total_interviews,
+                            interview_index,
+                            candidate_id,
+                            persona["id"],
+                            "naive_centrality",
+                        ),
                     )
                 )
                 interview_index += 1
@@ -1494,7 +1589,19 @@ def main(argv=None):
         for candidate_id in candidate_ids:
             for persona in PERSONAS:
                 fixed_runs.append(
-                    _run_interview(prepared[candidate_id], persona["id"], "fixed_script")
+                    _run_interview(
+                        prepared[candidate_id],
+                        persona["id"],
+                        "fixed_script",
+                        on_turn=_turn_reporter(
+                            interview_index + 1,
+                            total_interviews,
+                            interview_index,
+                            candidate_id,
+                            persona["id"],
+                            "fixed_script",
+                        ),
+                    )
                 )
                 interview_index += 1
                 _emit_progress(
