@@ -425,14 +425,18 @@ class Belief(object):
     # ``calibrated_turns`` cites the last turn that applied a shift.
     candidate_bluff_turns: int = 0
     candidate_injection_turns: int = 0
-    # Milestone 8b fairness guard: how many turns carried affirmative grounded
-    # code evidence (a matched answer key or a derived PASS).  Once this is
-    # positive the candidate has demonstrated code knowledge, so the bluff
-    # channel may never lower authorship for them again.  A grade whose
-    # ``self_disclosure`` is ``not_author`` never counts: a denial such as
-    # "I did not write the argparse parser and its migration logic" names
-    # technical nouns, but it disclaims the work instead of demonstrating it,
-    # and crediting it would let a stated non-author disarm the channel.
+    # Milestone 8b fairness guard: how many code/commit-anchored technical
+    # probes carried affirmative grounded evidence (a matched answer key or a
+    # derived PASS).  Once this is positive the candidate has demonstrated code
+    # knowledge, so the bluff channel may never lower authorship for them again.
+    # A non-technical probe never counts: ``requirements_link``/``overview``
+    # carry generic keys ("requirement", "work", "project"), so a cheater who
+    # says the word "work" once in a generic answer would otherwise disarm the
+    # channel for the whole interview.  A grade whose ``self_disclosure`` is
+    # ``not_author`` never counts either: a denial such as "I did not write the
+    # argparse parser and its migration logic" names technical nouns, but it
+    # disclaims the work instead of demonstrating it, and crediting it would
+    # let a stated non-author disarm the channel.
     candidate_grounded_turns: int = 0
     negative_turns: Dict[str, int] = field(default_factory=dict)
     calibrated_logodds: Dict[str, float] = field(default_factory=dict)
@@ -514,9 +518,10 @@ class Belief(object):
 
         Once grounded evidence exists (``candidate_grounded_turns > 0``) the
         channel stops and emits no calibrated verdict: the candidate has
-        demonstrated code knowledge, so a later low posterior may not be
-        reported as calibrated negative.  Shifts applied before that evidence
-        are not undone; only the verdict is withheld.
+        demonstrated code knowledge on a code/commit-anchored technical probe,
+        so a later low posterior may not be reported as calibrated negative.
+        Shifts applied before that evidence are not undone; only the verdict is
+        withheld.
         """
         if _as_int(self.candidate_grounded_turns, 0) > 0:
             return False
@@ -652,6 +657,13 @@ class Belief(object):
         # reached with one, so either is affirmative grounded evidence.  It is
         # counted once per turn and never clears.
         #
+        # Only a code/commit-anchored technical probe may credit this counter.
+        # ``requirements_link`` and ``overview`` are anchored to the resume or
+        # to nothing and carry generic keys ("requirement", "work", "project"),
+        # so a cheater who repeats one polished generic answer would otherwise
+        # match "work" on turn one and disarm the calibrated negative channel
+        # for the whole interview.
+        #
         # A non-authorship disclosure never counts.  A denial such as "I did
         # not write the argparse parser and its migration logic" names a key
         # token and two extra technical nouns, which is exactly what
@@ -659,7 +671,15 @@ class Belief(object):
         # disclaiming the work rather than demonstrating it.  Crediting that
         # turn would let a stated non-author switch off the calibrated negative
         # channel for good.
-        if not disclosure and (matched >= 1 or result == PASS):
+        try:
+            technical_probe = _is_technical_probe(grade)
+        except (AttributeError, TypeError):
+            technical_probe = True
+        if (
+            not disclosure
+            and technical_probe
+            and (matched >= 1 or result == PASS)
+        ):
             self.candidate_grounded_turns = (
                 _as_int(self.candidate_grounded_turns, 0) + 1
             )
@@ -692,10 +712,13 @@ class Belief(object):
         """Count a qualifying turn, then apply its declared shift.
 
         Counting always happens; the shift is withheld from a candidate who has
-        ever produced grounded code evidence (see ``candidate_grounded_turns``).
-        Because a ``self_disclosure == "not_author"`` grade never adds to that
-        counter, a denial that merely names a key and a couple of technical
-        nouns cannot switch the channel off for a cheater.
+        ever produced grounded code evidence on a code/commit-anchored technical
+        probe (see ``candidate_grounded_turns``).  Because a generic
+        ``requirements_link``/``overview`` answer and a
+        ``self_disclosure == "not_author"`` grade never add to that counter, a
+        cheater who says "work" in a generic answer, or a denial that merely
+        names a key and a couple of technical nouns, cannot switch the channel
+        off.
         """
         grade = grade or {}
         bluff = long_unsupported_bluff(grade)
