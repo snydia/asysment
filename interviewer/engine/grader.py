@@ -197,6 +197,7 @@ _DENIAL_PHRASES = (
     "i didn't author",
     "not my code",
     "cannot explain",
+    "can not explain",
     "can't explain",
     "don't know",
     "do not know",
@@ -215,18 +216,24 @@ _DENIAL_PHRASES = (
     "haven't seen",
     "have not seen",
     "haven't worked",
+    "have not worked",
     "nothing to do with",
     "not familiar with",
     "can't speak to",
     "cannot speak to",
+    "can not speak to",
     "can't remember",
     "cannot remember",
+    "can not remember",
     "don't remember",
     "do not remember",
     "can't recall",
     "cannot recall",
+    "can not recall",
     "not mine",
+    "is not mine",
     "wasn't me",
+    "was not me",
     "didn't do",
     "did not do",
     "didn't build",
@@ -234,6 +241,7 @@ _DENIAL_PHRASES = (
     "didn't touch",
     "did not touch",
     "don't recall",
+    "do not recall",
     "no memory of",
     "didn't work on",
     "did not work on",
@@ -327,9 +335,12 @@ def _sentence_spans(text):
     return spans
 
 
-# A denial clause ends at the same boundaries the de-styliser uses to split a
-# sentence into atomic propositions.
-_CLAUSE_BREAK = re.compile(r"\s*[;,]\s*|\s+(?:but|and|yet|so)\s+", re.IGNORECASE)
+# A denial clause ends at punctuation and at the conjunctions that introduce a
+# separate clause.  ``and`` is deliberately absent: it coordinates object lists
+# as often as it coordinates clauses, so splitting on it would let "I did not
+# write the parser and the migration logic" credit the second, still-denied
+# object.
+_CLAUSE_BREAK = re.compile(r"\s*[;,]\s*|\s+(?:but|yet|so)\s+", re.IGNORECASE)
 
 
 def _clause_spans(sentence):

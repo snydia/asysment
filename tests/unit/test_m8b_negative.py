@@ -1172,6 +1172,99 @@ class DenialGroundingCreditTest(unittest.TestCase):
         )
         self.assertEqual(belief.candidate_grounded_turns, 1)
 
+    def test_a_coordinated_denial_denies_every_object(self):
+        # ``and`` coordinates the denied object list, so splitting on it would
+        # credit ``migration`` as if the candidate had claimed the work.
+        answer = (
+            "I did not write the argparse parser and the migration handling "
+            "logic."
+        )
+        grade = template_grade(
+            _technical_turn(
+                answer, ("argparse", "parser", "migration")
+            ),
+            answer,
+        )
+        self.assertEqual(grade["self_disclosure"], "none")
+        self.assertEqual(grade["matched_keys"], 0)
+        self.assertEqual(grade["matched_key_points"], [])
+
+    def test_an_uncontracted_denial_names_no_key(self):
+        # The contracted forms were covered; the uncontracted equivalents must
+        # deny the same authorship claim.
+        for answer in (
+            "I have not worked on the argparse parser.",
+            "I do not recall the argparse parser at all.",
+            "That was not me, I never touched the argparse parser.",
+            "The argparse parser is not mine.",
+            "I can not remember the argparse parser.",
+        ):
+            with self.subTest(answer=answer):
+                grade = grader.grade(
+                    _technical_turn(answer, ("argparse",)), None
+                )
+                self.assertEqual(grade["self_disclosure"], "none")
+                self.assertEqual(grade["matched_keys"], 0)
+                self.assertEqual(grade["matched_key_points"], [])
+
+
+class GenericAnchorGroundingTest(unittest.TestCase):
+    """Only a code/commit-anchored technical probe credits grounding.
+
+    ``requirements_link`` and ``overview`` carry generic keys ("requirement",
+    "work", "project") and are anchored to the resume or to nothing.  A cheater
+    who repeats one polished generic answer matches "work" on turn one; that
+    match must not increment ``candidate_grounded_turns`` and disarm the
+    calibrated negative channel for the rest of the interview.
+    """
+
+    def _generic_grade(self, turn=1, matched=1):
+        grade = buff_grade(
+            turn=turn,
+            answer_words=28,
+            matched=matched,
+            consistency="consistent",
+            level=1,
+        )
+        grade["anchor"] = {"type": "resume", "quote": "Jotter API"}
+        return grade
+
+    def test_a_resume_anchored_key_match_does_not_credit_grounding(self):
+        belief = belief_for(project("Alpha", "alpha"))
+        self.assertEqual(belief.update(self._generic_grade()), "pass")
+        self.assertEqual(belief.candidate_grounded_turns, 0)
+
+    def test_an_unanchored_key_match_does_not_credit_grounding(self):
+        belief = belief_for(project("Alpha", "alpha"))
+        grade = self._generic_grade(turn=2)
+        grade["anchor"] = None
+        belief.update(grade)
+        self.assertEqual(belief.candidate_grounded_turns, 0)
+
+    def test_a_resume_match_cannot_disarm_the_bluff_channel(self):
+        belief = belief_for(project("Alpha", "alpha"))
+        belief.authorship_logodds["Alpha"] = 1.0
+        belief.update(self._generic_grade())
+        self.assertEqual(belief.candidate_grounded_turns, 0)
+        # Four later technical bluffs reach the calibrated verdict instead of
+        # being withheld by a grounded-knowledge guard the generic answer never
+        # earned.
+        for number in range(2, 9):
+            grade = buff_grade(turn=number)
+            grade["anchor"] = dict(ANCHOR_ALPHA)
+            belief.update(grade)
+        self.assertEqual(belief.candidate_bluff_turns, 7)
+        self.assertEqual(belief.candidate_grounded_turns, 0)
+        self.assertTrue(belief.calibrated_negative("Alpha"))
+
+    def test_a_code_anchored_match_still_credits_grounding(self):
+        # The tightened rule must not weaken the fairness guard itself.
+        belief = belief_for(project("Alpha", "alpha"))
+        grade = buff_grade(turn=1, answer_words=20, matched=1, level=1)
+        grade["anchor"] = dict(ANCHOR_ALPHA)
+        belief.update(grade)
+        self.assertEqual(belief.candidate_grounded_turns, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
