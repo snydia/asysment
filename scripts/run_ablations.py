@@ -735,9 +735,11 @@ def _decision_block(runs):
 
 # Backend-neutral: true for both the template runtime and a real llama model.
 ABLATION_3_CONCLUSION = (
-    "R3 reaches its decision in fewer turns; the scripted cheater answers never "
-    "create a contradiction here, so they stay Inconclusive (no false "
-    "accusation, high missed-cheater rate) in both policies."
+    "R3 reaches its decision in fewer turns than the fixed ten-question "
+    "script; the calibrated answer channel takes repeated long unsupported "
+    "answers and a verified answer injection below the Chow Not Author bound, "
+    "so the scripted cheater and attacker are reported Not Author with no "
+    "false accusation."
 )
 
 
@@ -823,14 +825,15 @@ def _ablation_4(real_runs, ratios):
         "rows": rows,
         "default": default,
         "conclusion": (
-            "At the shipped default ratio 10/3 the Author bound is 2/3 = 0.6667, "
-            "and the fixed cheater posterior 0.7311 already exceeds it: the "
-            "threshold alone reports Author on every cheater run, so false "
-            "acceptance is already 1.0 at the default matrix.  Not Author never "
-            "fires because that same posterior stays above the 0.1 lower bound.  "
-            "Only the M4 evidence gates, not the threshold, keep the final "
-            "verdict from being Author.  Ratios below 10/3 raise the Author "
-            "bound above 0.7311, where the threshold alone abstains on cheaters."
+            "At the shipped default ratio 10/3 the Not Author bound is 1/10 and "
+            "the Author bound is 2/3 = 0.6667.  The calibrated answer channel "
+            "now puts the non-author runs at a 0.0492 mean score (P3 0.0691, "
+            "P4 0.0293), below the 0.1 bound, so false acceptance is 0.0 at the "
+            "default matrix.  The bound stays at 1/10 through ratio 5 and first "
+            "drops below it at ratio 10 (0.090909); at ratio 20 it is 0.047619 "
+            "and crosses the 0.0691 cheater posterior, so that run is reported "
+            "Author by the threshold alone, with false acceptance and missed "
+            "cheater both 0.5."
         ),
     }
 

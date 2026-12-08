@@ -1116,6 +1116,63 @@ CONSTANTS = (
         0.0,
         "Milestone 7 R3: extra distance past a verdict bound before an outcome counts as a flip",
     ),
+    # --- Milestone 8b: calibrated negative evidence for repeated bluffing and
+    # verified answer-prompt injection ------------------------------------
+    _add(
+        "Bluff minimum words",
+        "bluff_min_words",
+        20,
+        "Milestone 8b: a long answer is 20+ words, strictly above "
+        "min_answer_words_authorship (12), so the short/nervous protection is untouched",
+    ),
+    _add(
+        "Bluff minimum turns",
+        "bluff_min_turns",
+        3,
+        "Milestone 8b: three long unsupported answers establish the repeated-bluff "
+        "pattern; the shift applies only to subsequent long unsupported turns, "
+        "i.e. the 4th onward",
+    ),
+    _add(
+        "LLR bluff long unsupported",
+        "llr_bluff_long_unsupported",
+        -1.2,
+        "Milestone 8b: per subsequent long unsupported turn; with the forensic "
+        "prior clipped at +1.0, three applied shifts give log-odds 1.0 - 3*1.2 = "
+        "-2.6 < ln(0.1/0.9) = -2.197, i.e. P(H_author) = 0.069 < "
+        "tau_not_author = 0.10",
+    ),
+    _add(
+        "LLR answer injection failed probe",
+        "llr_answer_injection_failed_probe",
+        -1.5,
+        "Milestone 8b: a verified manipulation span plus zero matched code keys; "
+        "with the prior at +1.0 one turn leaves -0.5 (P = 0.378), two turns give "
+        "1.0 - 3.0 = -2.0, three give 1.0 - 4.5 = -3.5, so one attempt alone can "
+        "never accuse",
+    ),
+    _add(
+        "Bluff log-odds cap",
+        "bluff_logodds_cap",
+        6.0,
+        "Milestone 8b: the cumulative answer-channel negative evidence per project "
+        "is capped at -6.0 log-odds so a long attack cannot drive the posterior to "
+        "a meaningless value",
+    ),
+    _add(
+        "Hypothesis reader bluff fail likelihood",
+        "hypothesis_reader_bluff_fail",
+        0.15,
+        "Milestone 8b: likelihood of a bluff/injection turn under H_reader, so the "
+        "non-author split moves toward ai_assist",
+    ),
+    _add(
+        "Hypothesis AI assist bluff fail likelihood",
+        "hypothesis_ai_bluff_fail",
+        0.85,
+        "Milestone 8b: likelihood of a bluff/injection turn under H_ai_assist, so "
+        "the same turns move the non-author split toward ai_assist",
+    ),
 )
 
 ALL = tuple(sorted(REGISTRY + CONSTANTS, key=lambda heuristic: heuristic.key))

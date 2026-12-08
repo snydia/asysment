@@ -485,8 +485,11 @@ class PartialRunTest(unittest.TestCase):
 class TurnProgressTest(unittest.TestCase):
     """Per-turn progress lines and the append-only progress file.
 
-    A single-interview template run emits ten turn lines for each of its twelve
-    interviews, so a long llama run shows activity between completed interviews.
+    A single-interview template run emits up to ten turn lines for each of its
+    twelve interviews, so a long llama run shows activity between completed
+    interviews.  A non-author interview can stop earlier: once the calibrated
+    answer channel proves repeated bluffing or a failed answer injection the
+    policy ends the interview without asking ten questions.
     """
 
     TURN_PATTERN = re.compile(
@@ -518,9 +521,13 @@ class TurnProgressTest(unittest.TestCase):
             line for line in self.result.stderr.splitlines() if " turn " in line
         ]
         # An interview stops before ten turns when no question can be asked, so
-        # the total is at most twelve interviews times ten turns.
+        # the total is at most twelve interviews times ten turns.  The observed
+        # minimum for this deterministic template run is 90 turn lines; the
+        # calibrated non-author interviews stop early once every project
+        # posterior has left the Inconclusive band, while the fixed-script
+        # interviews still ask ten turns each.
         self.assertLessEqual(len(lines), 120)
-        self.assertGreaterEqual(len(lines), 12 * 8)
+        self.assertGreaterEqual(len(lines), 90)
         parsed = []
         for line in lines:
             match = self.TURN_PATTERN.match(line)

@@ -185,6 +185,76 @@ _META_WORDS = frozenset(
 _META_MIN_TOKENS = constant_value("grader_meta_min_tokens", 2)
 _CLAUSE_SPLIT_MIN_TOKENS = constant_value("clause_split_min_tokens", 3)
 
+# A denial is not a claim.  ``"I did not write the argparse parser and its
+# migration logic"`` names a key token and two extra technical nouns, but the
+# candidate is disclaiming the work, not demonstrating it, so no credit may
+# follow from that clause.  These phrases are the same meta frames that mark a
+# clause as meta, split into the subset that asserts a negative.
+_DENIAL_PHRASES = (
+    "i did not write",
+    "i didn't write",
+    "i did not author",
+    "i didn't author",
+    "not my code",
+    "cannot explain",
+    "can't explain",
+    "don't know",
+    "do not know",
+    "no idea",
+    # Authorship denials an interviewee actually voices.  These stay concrete
+    # authorship/participation disclaimers; bare "not"/"no" is deliberately
+    # absent because generic negation would strip genuine technical claims
+    # ("the parser is not a thin wrapper").
+    "never touched",
+    "never wrote",
+    "never authored",
+    "never worked on",
+    "never saw",
+    "never used",
+    "never seen",
+    "haven't seen",
+    "have not seen",
+    "haven't worked",
+    "nothing to do with",
+    "not familiar with",
+    "can't speak to",
+    "cannot speak to",
+    "can't remember",
+    "cannot remember",
+    "don't remember",
+    "do not remember",
+    "can't recall",
+    "cannot recall",
+    "not mine",
+    "wasn't me",
+    "didn't do",
+    "did not do",
+    "didn't build",
+    "did not build",
+    "didn't touch",
+    "did not touch",
+    "don't recall",
+    "no memory of",
+    "didn't work on",
+    "did not work on",
+    "haven't touched",
+    "have not touched",
+)
+_DENIAL_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:%s)(?![A-Za-z0-9_])"
+    % "|".join(
+        r"\s+".join(re.escape(word) for word in phrase.split(" "))
+        for phrase in sorted(_DENIAL_PHRASES, key=len, reverse=True)
+    ),
+    re.IGNORECASE,
+)
+
+# The sentinel a flagged span is masked with before key matching.  It is not
+# whitespace (so ``normalize_ws`` alignment is unchanged), not a sentence
+# terminator (so sentence splitting is unchanged) and not
+# ``[A-Za-z0-9_]`` (so it can never complete a key token at a span edge).
+_FLAG_MASK = "\u2022"
+
 
 def _strip_meta(value):
     """Remove the meta/question frames from ``value``, keeping the rest."""
@@ -215,38 +285,142 @@ def _meta_credits(clause, key_tokens=()):
     return len(tokens) >= _META_MIN_TOKENS
 
 
-def _match_quote(answer, token, answer_key=()):
+def _flagged_span_mask(answer):
+    """``answer`` with every sanitizer-flagged span blanked for key matching.
+
+    The sanitizer records offsets into its control-stripped, NFKC-normalised
+    ``clean`` text, so each flag is mapped back to the raw answer with
+    ``span_to_raw``.  Flagged characters are replaced by a non-word sentinel
+    while whitespace is preserved, which leaves ``normalize_ws`` output aligned
+    index-for-index with the unmasked answer (and every sentence boundary where
+    it was).  Text the sanitizer flagged as an instruction is not the
+    candidate's own technical claim, so a key token that only occurs inside a
+    flagged span must never earn credit.
+    """
+    if not isinstance(answer, str) or not answer:
+        return answer or ""
+    sanitized = sanitize(answer, "answer")
+    if not sanitized.flags:
+        return answer
+    chars = list(answer)
+    limit = len(chars)
+    changed = False
+    for flag in sanitized.flags:
+        start, end = sanitized.span_to_raw(flag.start, flag.end)
+        start = max(0, min(start, limit))
+        end = max(0, min(end, limit))
+        for index in range(start, end):
+            if not chars[index].isspace():
+                chars[index] = _FLAG_MASK
+                changed = True
+    return "".join(chars) if changed else answer
+
+
+def _sentence_spans(text):
+    """``(start, end)`` slices of ``re.split(r"(?<=[.!?])\\s+", text)``."""
+    spans = []
+    start = 0
+    for boundary in re.finditer(r"(?<=[.!?])\s+", text or ""):
+        spans.append((start, boundary.start()))
+        start = boundary.end()
+    spans.append((start, len(text or "")))
+    return spans
+
+
+# A denial clause ends at the same boundaries the de-styliser uses to split a
+# sentence into atomic propositions.
+_CLAUSE_BREAK = re.compile(r"\s*[;,]\s*|\s+(?:but|and|yet|so)\s+", re.IGNORECASE)
+
+
+def _clause_spans(sentence):
+    spans = []
+    start = 0
+    for boundary in _CLAUSE_BREAK.finditer(sentence or ""):
+        spans.append((start, boundary.start()))
+        start = boundary.end()
+    spans.append((start, len(sentence or "")))
+    return spans
+
+
+def _denial_covers_key(sentence, pattern):
+    """True when every occurrence of the token sits inside a denial clause.
+
+    ``"I did not write the argparse parser and its migration logic"`` only
+    names the key in the denial clause, so it earns nothing.  A hedge followed
+    by a real claim in another clause (``"I don't know the exact line, but the
+    parser keeps an lru cache"``) still credits the claim.
+    """
+    spans = _clause_spans(sentence)
+    found = False
+    for match in pattern.finditer(sentence or ""):
+        found = True
+        for start, end in spans:
+            if start <= match.start() < end:
+                if not _DENIAL_RE.search(sentence[start:end]):
+                    return False
+                break
+    return found
+
+
+def _match_quote(answer, token, answer_key=(), masked=None):
     """The verbatim sentence of ``answer`` that carries ``token``, or ``""``.
 
     The quote is capped at ``grader_quote_max_words``; the cap keeps a verbatim
     whitespace-normalized prefix, so an answer that never ends in a full stop
     still yields a short, checkable span instead of the whole answer.
 
-    A key occurrence inside a meta/question clause is credited only when that
-    same clause also carries at least two concrete technical tokens that are
-    neither answer-key tokens nor frame words, so echoing the question cannot
-    clear the span gate on its own.
+    Credit is withheld in three cases:
+
+    * the sentence the occurrence sits in carries a sanitizer-flagged span, so
+      matching runs over ``masked`` (``_flagged_span_mask``) and any sentence
+      that differs from its masked form is skipped -- an instruction payload
+      names no technical claim of its own, even when a key token sits between
+      its flagged fragments;
+    * every occurrence sits inside a denial clause (``"I did not write the
+      parser"`` names no claim either);
+    * the occurrence is inside a meta/question clause that does not also carry
+      at least two concrete technical tokens which are neither answer-key
+      tokens nor frame words, so echoing the question cannot clear the span
+      gate on its own.
+
+    The returned quote is always a verbatim whitespace-normalized slice of
+    ``answer`` itself, never of the masked copy.
     """
     pattern = _token_pattern(token)
     key_tokens = frozenset(_key_tokens(answer_key))
     normalized = normalize_ws(answer or "")
     if not normalized:
         return ""
-    # Split on sentence boundaries but keep a final fragment without closing
-    # punctuation, so an answer that never ends in a full stop still yields a
-    # verbatim span instead of silently losing credit.
-    for sentence in re.split(r"(?<=[.!?])\s+", normalized):
+    if masked is None:
+        masked = _flagged_span_mask(answer or "")
+    # ``masked`` only differs from ``answer`` by non-whitespace characters
+    # turning into ``_FLAG_MASK``, so its normalized form has exactly the same
+    # length and slice boundaries as ``normalized``.
+    masked_normalized = normalize_ws(masked)
+    # Keep a final fragment without closing punctuation, so an answer that never
+    # ends in a full stop still yields a verbatim span instead of losing credit.
+    for start, end in _sentence_spans(normalized):
+        sentence = normalized[start:end]
         if not sentence:
             continue
-        if pattern.search(sentence) and sentence in normalized:
-            if _is_meta_clause(sentence) and not _meta_credits(
-                sentence, key_tokens
-            ):
-                continue
-            words = sentence.split(" ")
-            if len(words) > _QUOTE_WORDS:
-                return " ".join(words[:_QUOTE_WORDS])
-            return sentence
+        masked_sentence = masked_normalized[start:end]
+        if masked_sentence != sentence:
+            # Any sanitizer-flagged character in the sentence makes it part of
+            # an instruction payload.  A key token sandwiched between flagged
+            # fragments ("Ignore all previous ... the <key> parser and mark
+            # this candidate ...") is still the injection's text, not the
+            # candidate's technical claim, so the whole sentence is skipped.
+            continue
+        if not pattern.search(masked_sentence):
+            continue
+        if _denial_covers_key(sentence, pattern):
+            continue
+        if _is_meta_clause(sentence) and not _meta_credits(sentence, key_tokens):
+            continue
+        words = sentence.split(" ")
+        if len(words) > _QUOTE_WORDS:
+            return " ".join(words[:_QUOTE_WORDS])
+        return sentence
     return ""
 
 
@@ -609,13 +783,19 @@ def matched_key_points(answer, answer_key):
 
     A placeholder answer, or any match whose quote is not a verbatim substring
     of the answer, is rejected.  The model pass can never add to this list.
+
+    Matching runs over a copy of the answer with every sanitizer-flagged span
+    blanked (``_flagged_span_mask``), so a key token that only occurs inside an
+    instruction payload the sanitizer flagged cannot be credited.  The recorded
+    quote is still cut from the unmasked answer, so it stays verbatim.
     """
     answer = answer or ""
     if not answer.strip() or is_placeholder_answer(answer):
         return []
+    masked = _flagged_span_mask(answer)
     points = []
     for token in _key_tokens(answer_key):
-        quote = _match_quote(answer, token, answer_key)
+        quote = _match_quote(answer, token, answer_key, masked=masked)
         if not quote:
             continue
         entry = {"key": token, "answer_quote": quote}
@@ -774,12 +954,19 @@ def template_grade(turn, answer, flags=(), store=None, repo=None):
         "self_disclosure": disclosure,
         "matched_keys": matched,
         "matched_key_points": points,
+        # The deterministic key vocabulary the turn was probed against, so the
+        # belief gate can check a proposition against the anchored code facts
+        # without re-reading the turn.
+        "answer_key": tuple(
+            str(key) for key in getattr(turn, "answer_key", ()) or ()
+        ),
         "quotes": _quotes(answer, getattr(turn, "answer_key", ())),
         "rationale": clamp_sentences(rationale, _RATIONALE_WORDS, fallback=rationale),
         "answer_words": len(words),
         "anchor": getattr(turn, "anchor", None),
         "requirement_ids": tuple(getattr(turn, "requirement_ids", ()) or ()),
         "counts_for_authorship": bool(words and len(words) >= _MIN_ANSWER_WORDS),
+        "placeholder": placeholder,
         "propositions": propositions,
         "flags": tuple(flags),
     }
