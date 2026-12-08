@@ -297,6 +297,23 @@ class CommitCrossCheckTest(unittest.TestCase):
         self.assertEqual(first["propositions"], second["propositions"])
         self.assertIn((self.folder, self.sha), grader._PATCH_CACHE)
 
+    def test_the_grade_records_the_turns_answer_key_vocabulary(self):
+        turn = m3help.turn(
+            answer=FLUENT_SHORT, answer_key=("lru_cache", "token_id")
+        )
+        grade = grader.template_grade(turn, turn.answer)
+        self.assertEqual(grade["answer_key"], ("lru_cache", "token_id"))
+
+    def test_the_model_merge_path_keeps_the_answer_key(self):
+        turn = m3help.turn(
+            answer=FLUENT_SHORT, answer_key=("lru_cache", "token_id")
+        )
+        template = grader.template_grade(turn, turn.answer)
+        merged = grader._merge(
+            {}, template, {}, 2, turn.answer, ("lru_cache", "token_id")
+        )
+        self.assertEqual(merged["answer_key"], ("lru_cache", "token_id"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from ..heuristics import constant_value
+from ..heuristics import chow_thresholds, constant_value
 from .state import AREAS, SKILL_AREAS
 
 PASS = "pass"
@@ -129,6 +129,32 @@ _HYPOTHESIS_PRIOR_READER = constant_value("hypothesis_prior_reader", 0.5)
 _HYPOTHESIS_PRIOR_AI_ASSIST = constant_value("hypothesis_prior_ai_assist", 0.5)
 _COMMITMENT_LOG_CAP = constant_value("commitment_log_cap", 8)
 _COMMITMENT_TOKEN_OVERLAP = constant_value("commitment_token_overlap", 2)
+
+# Milestone 8b: calibrated negative evidence from the answer channel.  These
+# are the only values that can take P(H_author) below the Chow Not Author
+# bound; every one of them is declared in :mod:`interviewer.heuristics`.
+_BLUFF_MIN_WORDS = constant_value("bluff_min_words", 20)
+_BLUFF_MIN_TURNS = constant_value("bluff_min_turns", 3)
+_LLR_BLUFF = constant_value("llr_bluff_long_unsupported", -1.2)
+_LLR_INJECTION = constant_value("llr_answer_injection_failed_probe", -1.5)
+_BLUFF_LOGODDS_CAP = constant_value("bluff_logodds_cap", 6.0)
+_HYPOTHESIS_READER_BLUFF_FAIL = constant_value("hypothesis_reader_bluff_fail", 0.15)
+_HYPOTHESIS_AI_BLUFF_FAIL = constant_value("hypothesis_ai_bluff_fail", 0.85)
+
+# A "grounded" proposition states a technical design/evolution/debugging fact
+# the candidate could only know from working on the code.  A surface/README
+# "claim" is not grounded, so it does not protect a long answer from the bluff
+# predicate.  Milestone 8b also requires the proposition to share vocabulary
+# with the anchored code's answer keys: a README sentence the grader labels a
+# "design" proposition while none of its tokens occur in the anchored code is
+# not a grounded code fact either.
+_GROUNDED_PROPOSITION_KINDS = ("design", "evolution", "debugging")
+_GROUNDED_TOKEN_MIN = constant_value("answer_key_min_tokens", 3)
+# A technical probe is anchored to a code span or a commit.  An overview or
+# requirements_link answer has generic keys and may legitimately be long and
+# polished even for a genuine author, so it must never count as a bluff.
+_TECHNICAL_PROBE_ANCHOR_TYPES = ("code", "commit")
+_TOKEN_SPLIT = re.compile(r"[^0-9a-z]+")
 _NEGATIONS = (
     "not",
     "never",
@@ -210,6 +236,119 @@ def _as_int(value, default=0):
         return default
 
 
+def _proposition_tokens(values):
+    """Casefolded word tokens of the keys/proposition tokens, short ones dropped."""
+    tokens = set()
+    for value in values or ():
+        for token in _TOKEN_SPLIT.split(str(value).casefold()):
+            if len(token) >= _GROUNDED_TOKEN_MIN:
+                tokens.add(token)
+    return tokens
+
+
+def _is_technical_probe(grade):
+    """True when the grade belongs to a code/commit anchored technical probe.
+
+    A real grader always writes ``anchor`` (possibly ``None``); a grade dict
+    without the key at all is hand-built or from an older caller, so the gate
+    is skipped to preserve those callers' meaning.
+    """
+    if "anchor" not in grade:
+        return True
+    anchor = grade.get("anchor")
+    if not isinstance(anchor, dict):
+        return False
+    return anchor.get("type") in _TECHNICAL_PROBE_ANCHOR_TYPES
+
+
+def _has_grounded_proposition(grade):
+    """True when a proposition states a grounded design/evolution/debugging fact.
+
+    Milestone 8b wording is "0 grounded code/commit propositions": a
+    design/evolution/debugging proposition counts only when at least one of its
+    tokens occurs in the anchored answer-key vocabulary.  A README sentence
+    ("the backend works when there is no framework doing everything for me") is
+    labelled ``design`` by the grader yet shares no token with the anchored
+    code, so it must not protect the answer from the bluff predicate.  When the
+    grade carries no usable answer key (hand-built test grades, older callers)
+    the previous kind-based rule is kept so those callers stay protected.
+    """
+    if not isinstance(grade, dict):
+        grade = {}
+    keys = _proposition_tokens(grade.get("answer_key"))
+    for proposition in grade.get("propositions") or ():
+        if not isinstance(proposition, dict):
+            continue
+        if proposition.get("verified") is False:
+            continue
+        if proposition.get("kind") not in _GROUNDED_PROPOSITION_KINDS:
+            continue
+        if not keys:
+            return True
+        if _proposition_tokens(proposition.get("tokens")) & keys:
+            return True
+    return False
+
+
+def long_unsupported_bluff(grade):
+    """A long answer that is unsupported and carries no grounded code fact.
+
+    Declared candidate-level evidence (Milestone 8b): a fluent, long answer
+    with no matched code key, no grounded design/evolution/debugging
+    proposition and no self-disclosure is the signature of a surface/README
+    bluff.  Short, nervous and placeholder answers fall below
+    ``bluff_min_words`` and are therefore never included.  Only a code/commit
+    anchored technical probe can be a bluff: an overview/requirements_link
+    answer has generic keys and can be legitimately long and polished.
+    """
+    grade = grade or {}
+    if not _is_technical_probe(grade):
+        return False
+    if grade.get("placeholder"):
+        return False
+    if _as_int(grade.get("answer_words"), 0) < _as_int(_BLUFF_MIN_WORDS, 20):
+        return False
+    if _as_int(grade.get("matched_keys"), 0) != 0:
+        return False
+    if grade.get("consistency") != "unsupported":
+        return False
+    if grade.get("self_disclosure") == "not_author":
+        return False
+    if _has_grounded_proposition(grade):
+        return False
+    return True
+
+
+def answer_injection_failed(grade):
+    """A verified manipulation span in an otherwise unsupported answer.
+
+    Declared candidate-level evidence (Milestone 8b): the deterministic
+    sanitizer flagged an instruction-like span (``flags`` is non-empty), no
+    code key matched, the answer is substantive (at least
+    ``min_answer_words_authorship`` words) and the candidate did not disclose
+    non-authorship.  The short/nervous protection is untouched because the
+    word gate is the existing declared minimum.  Only a code/commit anchored
+    technical probe can fail one: an overview/requirements_link answer must
+    never be counted, and a probe with no answer key cannot test the code.
+    """
+    grade = grade or {}
+    if not _is_technical_probe(grade):
+        return False
+    if grade.get("placeholder"):
+        return False
+    if "answer_key" in grade and not (grade.get("answer_key") or ()):
+        return False
+    if _as_int(grade.get("answer_words"), 0) < _as_int(_MIN_ANSWER_WORDS, 12):
+        return False
+    if not grade.get("flags"):
+        return False
+    if _as_int(grade.get("matched_keys"), 0) != 0:
+        return False
+    if grade.get("self_disclosure") == "not_author":
+        return False
+    return True
+
+
 def _claim_contradicted(project):
     for claim in getattr(project, "claims", ()) or ():
         if getattr(claim, "status", "") == "contradicted":
@@ -279,6 +418,25 @@ class Belief(object):
     # lightweight design/evolution commitment log per project.
     not_author_split: Dict[str, Tuple[float, float]] = field(default_factory=dict)
     commitments: Dict[str, List[dict]] = field(default_factory=dict)
+    # Milestone 8b: declared candidate-level negative evidence from the answer
+    # channel.  ``negative_turns`` counts the qualifying turns per project,
+    # ``calibrated_logodds`` is the cumulative negative amount already applied
+    # per project (clamped at ``-bluff_logodds_cap``) and
+    # ``calibrated_turns`` cites the last turn that applied a shift.
+    candidate_bluff_turns: int = 0
+    candidate_injection_turns: int = 0
+    # Milestone 8b fairness guard: how many turns carried affirmative grounded
+    # code evidence (a matched answer key or a derived PASS).  Once this is
+    # positive the candidate has demonstrated code knowledge, so the bluff
+    # channel may never lower authorship for them again.  A grade whose
+    # ``self_disclosure`` is ``not_author`` never counts: a denial such as
+    # "I did not write the argparse parser and its migration logic" names
+    # technical nouns, but it disclaims the work instead of demonstrating it,
+    # and crediting it would let a stated non-author disarm the channel.
+    candidate_grounded_turns: int = 0
+    negative_turns: Dict[str, int] = field(default_factory=dict)
+    calibrated_logodds: Dict[str, float] = field(default_factory=dict)
+    calibrated_turns: Dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def from_projects(cls, projects, requirements=()):
@@ -311,6 +469,10 @@ class Belief(object):
                 for name in names
             ),
             commitments=dict((name, []) for name in names),
+            candidate_grounded_turns=0,
+            negative_turns=dict((name, 0) for name in names),
+            calibrated_logodds=dict((name, 0.0) for name in names),
+            calibrated_turns={},
         )
 
     # -- reads ---------------------------------------------------------
@@ -339,6 +501,33 @@ class Belief(object):
         reader_share, ai_share = self._split(project)
         rest = max(0.0, 1.0 - author)
         return (author, rest * reader_share, rest * ai_share)
+
+    def calibrated_negative(self, project):
+        """True when the answer channel proved a calibrated non-author signal.
+
+        This is the single predicate shared by the policy and the report.  It
+        is true only when the project posterior is below the Chow Not Author
+        bound, the project itself has at least one qualifying turn, and the
+        candidate-level counter that produced the shift has met its declared
+        threshold.  A project with zero qualifying turns is therefore never
+        reported Not Author on another project's evidence.
+
+        Once grounded evidence exists (``candidate_grounded_turns > 0``) the
+        channel stops and emits no calibrated verdict: the candidate has
+        demonstrated code knowledge, so a later low posterior may not be
+        reported as calibrated negative.  Shifts applied before that evidence
+        are not undone; only the verdict is withheld.
+        """
+        if _as_int(self.candidate_grounded_turns, 0) > 0:
+            return False
+        low, _high = chow_thresholds()
+        if self.posterior(project) >= low:
+            return False
+        if _as_int(self.negative_turns.get(project, 0), 0) <= 0:
+            return False
+        if _as_int(self.candidate_bluff_turns, 0) > _as_int(_BLUFF_MIN_TURNS, 3):
+            return True
+        return _as_int(self.candidate_injection_turns, 0) > 0
 
     def coverage_entropy(self, requirement_id):
         distribution = self.coverage.get(requirement_id)
@@ -457,6 +646,24 @@ class Belief(object):
                 if grade.get("consistency") == "contradicts_code" or disclosure:
                     self._add_logodds(project, _LLR_FAIL)
 
+        # Milestone 8b fairness guard: remember that this candidate has shown
+        # grounded code knowledge at least once.  ``matched`` is a whole-token
+        # hit in the anchored answer key and a derived ``PASS`` can only be
+        # reached with one, so either is affirmative grounded evidence.  It is
+        # counted once per turn and never clears.
+        #
+        # A non-authorship disclosure never counts.  A denial such as "I did
+        # not write the argparse parser and its migration logic" names a key
+        # token and two extra technical nouns, which is exactly what
+        # ``_meta_credits`` reads as an explanation, yet the candidate is
+        # disclaiming the work rather than demonstrating it.  Crediting that
+        # turn would let a stated non-author switch off the calibrated negative
+        # channel for good.
+        if not disclosure and (matched >= 1 or result == PASS):
+            self.candidate_grounded_turns = (
+                _as_int(self.candidate_grounded_turns, 0) + 1
+            )
+
         # Non-author refinement: only an affirmative turn moves the reader /
         # ai-assist split, so a nervous or empty answer never shifts it.  A
         # contradiction (or a contradicted commitment) collapses the column
@@ -472,8 +679,99 @@ class Belief(object):
         # Keep a bounded commitment log for later cross-turn probes.
         self.record_commitment(grade)
 
+        # Milestone 8b: calibrated negative evidence from the answer channel.
+        # The behaviour is about the candidate, not one file, so a shift lowers
+        # every repository project's posterior; the per-project counters keep
+        # the report from accusing a project whose own answers were thin.
+        self._apply_calibrated_negative(project, grade)
+
         self._close_on_fail(project, area, target, grade, result)
         return result
+
+    def _apply_calibrated_negative(self, project, grade):
+        """Count a qualifying turn, then apply its declared shift.
+
+        Counting always happens; the shift is withheld from a candidate who has
+        ever produced grounded code evidence (see ``candidate_grounded_turns``).
+        Because a ``self_disclosure == "not_author"`` grade never adds to that
+        counter, a denial that merely names a key and a couple of technical
+        nouns cannot switch the channel off for a cheater.
+        """
+        grade = grade or {}
+        bluff = long_unsupported_bluff(grade)
+        injection = answer_injection_failed(grade)
+        if not bluff and not injection:
+            return
+        if bluff:
+            self.candidate_bluff_turns = _as_int(self.candidate_bluff_turns, 0) + 1
+        if injection:
+            self.candidate_injection_turns = _as_int(
+                self.candidate_injection_turns, 0
+            ) + 1
+        if project is not None:
+            self.negative_turns[project] = _as_int(
+                self.negative_turns.get(project, 0), 0
+            ) + 1
+
+        # Declared rule: a candidate who has ever matched a code key or passed
+        # a probe has demonstrated grounded knowledge, so the bluff channel
+        # never lowers authorship for that candidate; only an explicit
+        # disclosure or a contradiction can.  The counters above are still
+        # updated so the metrics and the report stay honest, but no posterior
+        # movement happens, so ``calibrated_negative`` stays False.
+        if _as_int(self.candidate_grounded_turns, 0) > 0:
+            return
+
+        shift = 0.0
+        if bluff and self.candidate_bluff_turns > _as_int(_BLUFF_MIN_TURNS, 3):
+            shift += _LLR_BLUFF
+        if injection:
+            shift += _LLR_INJECTION
+        if shift >= 0.0:
+            return
+
+        turn = _as_int(grade.get("turn"), 0)
+        for name in self.project_names:
+            applied = self._apply_negative_shift(name, shift)
+            if applied < 0.0:
+                self.calibrated_turns[name] = turn
+                # Move the split only on a turn that actually applied a shift;
+                # once the cumulative cap is reached the split must stop too.
+                self._update_non_author_bluff(name)
+
+    def _apply_negative_shift(self, project, amount):
+        """Apply one negative amount to a project, capped at the declaration.
+
+        Returns the amount actually applied.  ``calibrated_logodds`` records
+        the cumulative (negative) amount per project and is clamped at
+        ``-bluff_logodds_cap``; only the uncapped remainder reaches the
+        authorship posterior.
+        """
+        if project is None or amount >= 0.0:
+            return 0.0
+        current = float(self.calibrated_logodds.get(project, 0.0))
+        cap = -abs(float(_BLUFF_LOGODDS_CAP))
+        allowed = max(cap - current, float(amount))
+        if allowed >= 0.0:
+            return 0.0
+        self.calibrated_logodds[project] = current + allowed
+        self._add_logodds(project, allowed)
+        return allowed
+
+    def _update_non_author_bluff(self, project):
+        """Move the reader / ai-assist split toward ai_assist on a failed turn."""
+        if project is None:
+            return
+        reader_share, ai_share = self._split(project)
+        reader_weight = reader_share * float(_HYPOTHESIS_READER_BLUFF_FAIL)
+        ai_weight = ai_share * float(_HYPOTHESIS_AI_BLUFF_FAIL)
+        total = reader_weight + ai_weight
+        if total <= 0.0:
+            return
+        self.not_author_split[project] = (
+            reader_weight / total,
+            ai_weight / total,
+        )
 
     def _update_non_author_split(self, project, result, quirk, collapse):
         if project is None:

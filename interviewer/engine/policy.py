@@ -228,6 +228,35 @@ def _not_author(state, belief):
     for name in belief.project_names:
         if belief.self_disclosure.get(name):
             return True
+    # Milestone 8b: once the calibrated answer channel has proven a blatant
+    # cheater or prompt-injection attacker, ai_only need not keep asking.  The
+    # stop is decision-preserving: it waits until every repository verdict is
+    # already decided (no project posterior inside the closed Inconclusive
+    # band), the same philosophy as ``_value_of_information_stop``, so a
+    # candidate-level shift keeps applying to projects that started from a
+    # higher forensic prior.  The predicate is optional so a plain stub belief
+    # keeps working.
+    calibrated = getattr(belief, "calibrated_negative", None)
+    if callable(calibrated):
+        fired = False
+        banded = False
+        for name in getattr(belief, "project_names", ()) or ():
+            try:
+                if calibrated(name):
+                    fired = True
+            except Exception:
+                pass
+            try:
+                probability = float(belief.posterior(name))
+            except Exception:
+                # A belief that cannot report the posterior is not proven
+                # decided, so it must not trigger the stop.
+                banded = True
+                continue
+            if _VERDICT_LOW <= probability <= _VERDICT_HIGH:
+                banded = True
+        if fired and not banded:
+            return True
     return False
 
 

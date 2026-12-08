@@ -394,6 +394,21 @@ class VerdictLadderTest(unittest.TestCase):
         self.assertEqual(decision["verdict"], INCONCLUSIVE)
 
 
+    def test_a_denial_report_exposes_the_deciding_turn_and_reason(self):
+        report = build_report(
+            state(
+                [project()],
+                [turn(grade=grade_for(disclosure="not_author"))],
+                belief=FakeBelief({"Alpha": 0.05}),
+                store=FakeStore(answers={1: ANSWER}),
+            )
+        )
+        self.assertEqual(report["verdict"], NOT_AUTHOR)
+        entry = report["projects"][0]
+        self.assertEqual(entry["deciding_turn"], 1)
+        self.assertIn("did not write the whole project", entry["reason"])
+
+
 class OverallVerdictTest(unittest.TestCase):
     def test_any_not_author_wins(self):
         self.assertEqual(

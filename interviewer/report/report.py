@@ -231,6 +231,32 @@ def _area_notes(turns, skills):
     return notes
 
 
+def _not_author_sentence(decision):
+    """State the actual Not Author cause, never a fact that did not happen.
+
+    Milestone 8b's calibrated step 5b can decide Not Author from repeated long
+    unsupported answers or a verified answer injection, so the old blanket
+    "denied or contradicted" claim is only true for steps 3 and 5.
+    """
+    name = decision.get("name") or "a project"
+    reason = decision.get("reason") or ""
+    if "did not write the whole project" in reason:
+        return "Not Author: %s was denied by the candidate." % name
+    if "forensic negative and a contradicting answer" in reason:
+        return "Not Author: %s was contradicted by the candidate." % name
+    if "repeated long unsupported answers" in reason:
+        return (
+            "Not Author: the candidate gave repeated long unsupported "
+            "answers about %s." % name
+        )
+    if "verified answer injection with a failed probe" in reason:
+        return (
+            "Not Author: the candidate answered %s with a verified "
+            "manipulation attempt instead of a technical answer." % name
+        )
+    return "Not Author: %s was not supported by the candidate's answers." % name
+
+
 def _summary(overall, decisions, project_names, turns, skills):
     graded = _graded_answers(turns)
     parts = []
@@ -245,15 +271,12 @@ def _summary(overall, decisions, project_names, turns, skills):
             % (name or "a project")
         )
     elif overall == NOT_AUTHOR:
-        name = None
-        for decision in decisions:
-            if decision.get("verdict") == NOT_AUTHOR:
-                name = decision.get("name")
+        decision = None
+        for candidate in decisions:
+            if candidate.get("verdict") == NOT_AUTHOR:
+                decision = candidate
                 break
-        parts.append(
-            "Not Author: %s was denied or contradicted by the candidate."
-            % (name or "a project")
-        )
+        parts.append(_not_author_sentence(decision or {}))
     elif not graded:
         parts.append(
             "Inconclusive: no graded answers were recorded, so authorship cannot be decided."
@@ -313,6 +336,8 @@ def build_report(state):
             "repo": decision["repo"],
             "verdict": decision["verdict"],
             "evidence": decision["evidence"],
+            "deciding_turn": decision.get("deciding_turn"),
+            "reason": decision.get("reason"),
         }
         for decision in decisions
     ]
