@@ -61,6 +61,17 @@ class SanitizedText(object):
     def span_to_raw(self, start, end):
         return self.to_raw(start), self.to_raw(max(start, end - 1)) + 1
 
+    def raw_flag_text(self, flag):
+        """Return the verbatim raw slice for ``flag``, mapping past stripped controls."""
+        if flag is None:
+            return ""
+        if self.raw and self.offsets:
+            start, end = self.span_to_raw(flag.start, flag.end)
+            raw_slice = self.raw[max(0, start) : min(len(self.raw), end)]
+            if raw_slice.strip():
+                return raw_slice
+        return getattr(flag, "text", "") or ""
+
     def llm_text(self):
         """The LLM-facing copy: flagged spans replaced by the literal marker."""
         pieces = []

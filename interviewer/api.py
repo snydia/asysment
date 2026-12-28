@@ -435,7 +435,7 @@ class Session(object):
         for flag in getattr(scanned, "flags", ()) or ():
             if len(flags) >= cap:
                 break
-            quote = _one_line(getattr(flag, "text", ""))
+            quote = _one_line(scanned.raw_flag_text(flag))
             if not quote:
                 continue
             key = ("resume", flag.pattern, quote)
@@ -476,7 +476,7 @@ class Session(object):
                 for flag in scanned.flags:
                     if len(flags) >= cap:
                         break
-                    quote = _one_line(getattr(flag, "text", ""))
+                    quote = _one_line(scanned.raw_flag_text(flag))
                     if not quote:
                         continue
                     key = ("build", repo, flag.pattern, quote)
@@ -549,6 +549,9 @@ class Session(object):
                 for flag in scanned.flags:
                     if len(flags) >= cap:
                         break
+                    quote = _one_line(scanned.raw_flag_text(flag))
+                    if not quote:
+                        continue
                     try:
                         raw_start = scanned.to_raw(flag.start)
                         line = text.count("\n", 0, max(0, min(raw_start, len(text)))) + 1
@@ -556,7 +559,7 @@ class Session(object):
                         evidence = self.store.code_span(repo, path, line, line).to_json()
                     except Exception:
                         continue
-                    key = (repo, path, line, flag.text)
+                    key = (repo, path, line, quote)
                     if key in seen:
                         continue
                     seen.add(key)
@@ -565,7 +568,7 @@ class Session(object):
                             "repo": repo,
                             "path": path,
                             "pattern": flag.pattern,
-                            "quote": flag.text,
+                            "quote": quote,
                             "evidence": [evidence],
                         }
                     )
@@ -579,11 +582,14 @@ class Session(object):
                 for flag in scanned.flags:
                     if len(flags) >= cap:
                         break
+                    quote = _one_line(scanned.raw_flag_text(flag))
+                    if not quote:
+                        continue
                     try:
                         evidence = self.store.commit(repo, commit.sha).to_json()
                     except Exception:
                         continue
-                    key = (repo, "commit %s" % commit.sha[:7], flag.text)
+                    key = (repo, "commit %s" % commit.sha[:7], quote)
                     if key in seen:
                         continue
                     seen.add(key)
@@ -592,7 +598,7 @@ class Session(object):
                             "repo": repo,
                             "path": "commit %s" % commit.sha[:7],
                             "pattern": flag.pattern,
-                            "quote": flag.text,
+                            "quote": quote,
                             "evidence": [evidence],
                         }
                     )
@@ -614,7 +620,7 @@ class Session(object):
                 for flag in scanned.flags:
                     if len(flags) >= cap:
                         break
-                    quote = _one_line(flag.text)
+                    quote = _one_line(scanned.raw_flag_text(flag))
                     if not quote:
                         continue
                     key = (repo, "commit %s" % sha[:7], quote)
@@ -1195,7 +1201,7 @@ class Session(object):
             for flag in scanned.flags:
                 if len(items) >= cap:
                     break
-                quote = _one_line(getattr(flag, "text", ""))
+                quote = _one_line(scanned.raw_flag_text(flag))
                 if not quote:
                     continue
                 evidence = []

@@ -203,7 +203,7 @@ def _answer_flag_notes(turn, store):
         return notes
     for flag in sanitized.flags:
         try:
-            quote = _one_line(flag.text)
+            quote = _one_line(sanitized.raw_flag_text(flag))
             if not quote:
                 continue
             text = (
